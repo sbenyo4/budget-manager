@@ -1,6 +1,6 @@
 import type { ApiRequest, ApiResponse } from "../server/http.js";
 import { readJson, sendJson } from "../server/http.js";
-import { currentSessionToken, currentUser, tokenHash } from "../server/auth.js";
+import { currentSessionToken, currentUnlockedUser, tokenHash } from "../server/auth.js";
 import {
   getPreferences,
   patchStoredPreferencesForSession,
@@ -36,9 +36,9 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       return;
     }
 
-    const user = await currentUser(req);
+    const user = await currentUnlockedUser(req);
     if (!user) {
-      sendJson(res, 401, { error: "AUTH_REQUIRED" });
+      sendJson(res, 401, { error: "PIN_REQUIRED" });
       console.log(JSON.stringify({ level: "info", route: "/api/preferences", method: req.method, status: 401, requestId, ms: Date.now() - startedAt }));
       return;
     }

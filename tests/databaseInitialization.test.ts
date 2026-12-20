@@ -32,4 +32,6 @@ test("the schema probe covers every runtime table, migrated PIN column, and inde
   for (const column of ["pin_unlocked_at", "pin_failures", "pin_locked_until"]) {
     assert.match(databaseSource, new RegExp(`column_name = '${column}'`));
   }
+  assert.match(databaseSource, /table_name = 'user_pins' AND column_name = 'pin_failures'/);
+  assert.match(databaseSource, /table_name = 'user_pins' AND column_name = 'pin_locked_until'/);
 });

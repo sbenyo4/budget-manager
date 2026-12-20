@@ -293,6 +293,8 @@ function preferencesAuth(env: Record<string, string>): Plugin {
       user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
       salt TEXT NOT NULL,
       pin_hash TEXT NOT NULL,
+      pin_failures INTEGER NOT NULL DEFAULT 0,
+      pin_locked_until INTEGER,
       updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
     );
     CREATE TABLE IF NOT EXISTS ai_analysis_cache (
@@ -313,6 +315,10 @@ function preferencesAuth(env: Record<string, string>): Plugin {
   if (!sessionColumnNames.has("pin_unlocked_at")) db.exec("ALTER TABLE sessions ADD COLUMN pin_unlocked_at INTEGER");
   if (!sessionColumnNames.has("pin_failures")) db.exec("ALTER TABLE sessions ADD COLUMN pin_failures INTEGER NOT NULL DEFAULT 0");
   if (!sessionColumnNames.has("pin_locked_until")) db.exec("ALTER TABLE sessions ADD COLUMN pin_locked_until INTEGER");
+  const pinColumns = db.prepare("PRAGMA table_info(user_pins)").all() as Array<{ name: string }>;
+  const pinColumnNames = new Set(pinColumns.map((column) => column.name));
+  if (!pinColumnNames.has("pin_failures")) db.exec("ALTER TABLE user_pins ADD COLUMN pin_failures INTEGER NOT NULL DEFAULT 0");
+  if (!pinColumnNames.has("pin_locked_until")) db.exec("ALTER TABLE user_pins ADD COLUMN pin_locked_until INTEGER");
 
   const getUserBySession = db.prepare(`
     SELECT users.id, users.email, users.name, users.picture
@@ -338,16 +344,17 @@ function preferencesAuth(env: Record<string, string>): Plugin {
   const insertSession = db.prepare("INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)");
   const deleteSession = db.prepare("DELETE FROM sessions WHERE token_hash = ?");
   const unlockSession = db.prepare("UPDATE sessions SET pin_unlocked_at = ?, pin_failures = 0, pin_locked_until = NULL WHERE token_hash = ?");
-  const getPinAttemptState = db.prepare("SELECT pin_failures AS failures, pin_locked_until AS lockedUntil FROM sessions WHERE token_hash = ?");
+  const clearPinFailures = db.prepare("UPDATE user_pins SET pin_failures = 0, pin_locked_until = NULL WHERE user_id = ?");
+  const getPinAttemptState = db.prepare("SELECT pin_failures AS failures, pin_locked_until AS lockedUntil FROM user_pins WHERE user_id = ?");
   const recordPinFailure = db.prepare(`
-    UPDATE sessions
+    UPDATE user_pins
     SET
       pin_failures = CASE WHEN pin_locked_until IS NOT NULL AND pin_locked_until <= ? THEN 1 ELSE pin_failures + 1 END,
       pin_locked_until = CASE
         WHEN (CASE WHEN pin_locked_until IS NOT NULL AND pin_locked_until <= ? THEN 1 ELSE pin_failures + 1 END) >= ? THEN ?
         ELSE NULL
       END
-    WHERE token_hash = ?
+    WHERE user_id = ?
   `);
   const getPrefs = db.prepare("SELECT data FROM preferences WHERE user_id = ?");
   const upsertPrefs = db.prepare(`
@@ -471,9 +478,13 @@ function preferencesAuth(env: Record<string, string>): Plugin {
           const maxAge = 60 * 60 * 12;
           insertSession.run(tokenHash(token), user.id, Date.now() + maxAge * 1000);
           const preferencesRow = getPrefs.get(user.id) as { data: string } | undefined;
-          const preferences = preferencesRow
+          const fullPreferences = preferencesRow
             ? normalizePreferences(JSON.parse(preferencesRow.data))
             : PREFS_DEFAULT;
+          const preferences = {
+            theme: fullPreferences.theme,
+            autoLogoutMinutes: fullPreferences.autoLogoutMinutes,
+          };
           const hasPin = Boolean(getPinCredential.get(user.id));
           sendJson(res, 200, { user, token, preferences, hasPin });
         })
@@ -532,9 +543,9 @@ function preferencesAuth(env: Record<string, string>): Plugin {
     }
 
     if (url.pathname === "/api/category-override") {
-      const user = currentUser(req);
+      const user = currentUnlockedUser(req);
       if (!user) {
-        sendJson(res, 401, { error: "AUTH_REQUIRED" });
+        sendJson(res, 401, { error: "PIN_REQUIRED" });
         return;
       }
       if (req.method === "PATCH") {
@@ -560,9 +571,9 @@ function preferencesAuth(env: Record<string, string>): Plugin {
     }
 
     if (url.pathname === "/api/preferences") {
-      const user = currentUser(req);
+      const user = currentUnlockedUser(req);
       if (!user) {
-        sendJson(res, 401, { error: "AUTH_REQUIRED" });
+        sendJson(res, 401, { error: "PIN_REQUIRED" });
         return;
       }
       if (req.method === "GET") {
@@ -720,6 +731,7 @@ function preferencesAuth(env: Record<string, string>): Plugin {
             upsertPinCredential.run(user.id, salt, hashPin(pin, salt));
             const token = bearerToken(req);
             if (token) unlockSession.run(Date.now(), tokenHash(token));
+            clearPinFailures.run(user.id);
             sendJson(res, 200, { ok: true });
           })
           .catch((err: unknown) => sendJson(res, 400, { error: err instanceof Error ? err.message : String(err) }));
@@ -737,7 +749,7 @@ function preferencesAuth(env: Record<string, string>): Plugin {
             }
             const sessionHash = tokenHash(token);
             const now = Date.now();
-            const state = getPinAttemptState.get(sessionHash) as { failures: number; lockedUntil: number | null } | undefined;
+            const state = getPinAttemptState.get(user.id) as { failures: number; lockedUntil: number | null } | undefined;
             if (state?.lockedUntil && state.lockedUntil > now) {
               const retryAfterSeconds = Math.max(1, Math.ceil((state.lockedUntil - now) / 1000));
               res.setHeader("Retry-After", String(retryAfterSeconds));
@@ -749,7 +761,7 @@ function preferencesAuth(env: Record<string, string>): Plugin {
               : { ok: false, needsUpgrade: false };
             if (!verification.ok) {
               const lockUntil = now + 5 * 60 * 1000;
-              recordPinFailure.run(now, now, 5, lockUntil, sessionHash);
+              recordPinFailure.run(now, now, 5, lockUntil, user.id);
               sendJson(res, 200, { ok: false });
               return;
             }
@@ -757,6 +769,7 @@ function preferencesAuth(env: Record<string, string>): Plugin {
               upsertPinCredential.run(user.id, stored.salt, hashPin(pin, stored.salt));
             }
             unlockSession.run(now, sessionHash);
+            clearPinFailures.run(user.id);
             sendJson(res, 200, { ok: true });
           })
           .catch((err: unknown) => sendJson(res, 400, { error: err instanceof Error ? err.message : String(err) }));

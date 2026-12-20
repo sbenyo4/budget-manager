@@ -51,7 +51,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       }
       const salt = randomBytes(16).toString("hex");
       await upsertPinCredential(user.id, salt, hashPin(pin, salt));
-      await unlockSession(sessionHash, Date.now());
+      await unlockSession(sessionHash, user.id, Date.now());
       sendJson(res, 200, { ok: true });
       return;
     }
@@ -60,7 +60,7 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       const body = await readJson<{ pin?: string }>(req);
       const pin = normalizePin(body.pin);
       const now = Date.now();
-      const attemptState = await getPinAttemptState(sessionHash);
+      const attemptState = await getPinAttemptState(user.id);
       if (attemptState?.lockedUntil && attemptState.lockedUntil > now) {
         const retryAfterSeconds = Math.max(1, Math.ceil((attemptState.lockedUntil - now) / 1000));
         res.setHeader("Retry-After", String(retryAfterSeconds));
@@ -72,14 +72,14 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
         ? verifyPinHash(pin, stored.salt, stored.pinHash)
         : { ok: false, needsUpgrade: false };
       if (!verification.ok) {
-        await recordPinFailure(sessionHash, now, MAX_PIN_FAILURES, PIN_LOCK_MS);
+        await recordPinFailure(user.id, now, MAX_PIN_FAILURES, PIN_LOCK_MS);
         sendJson(res, 200, { ok: false });
         return;
       }
       if (verification.needsUpgrade && stored) {
         await upsertPinCredential(user.id, stored.salt, hashPin(pin, stored.salt));
       }
-      await unlockSession(sessionHash, now);
+      await unlockSession(sessionHash, user.id, now);
       sendJson(res, 200, { ok: true });
       return;
     }

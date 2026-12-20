@@ -121,6 +121,14 @@ export function ensureSchema(): Promise<void> {
             SELECT 1 FROM information_schema.columns
             WHERE table_schema = 'public' AND table_name = 'sessions' AND column_name = 'pin_locked_until'
           )
+          AND EXISTS (
+            SELECT 1 FROM information_schema.columns
+            WHERE table_schema = 'public' AND table_name = 'user_pins' AND column_name = 'pin_failures'
+          )
+          AND EXISTS (
+            SELECT 1 FROM information_schema.columns
+            WHERE table_schema = 'public' AND table_name = 'user_pins' AND column_name = 'pin_locked_until'
+          )
         ) AS ready
       `) as Array<{ ready: boolean }>;
       if (schemaState[0]?.ready) return;
@@ -166,6 +174,8 @@ export function ensureSchema(): Promise<void> {
         user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
         salt TEXT NOT NULL,
         pin_hash TEXT NOT NULL,
+        pin_failures INTEGER NOT NULL DEFAULT 0,
+        pin_locked_until BIGINT,
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       )
         `,
@@ -199,6 +209,8 @@ export function ensureSchema(): Promise<void> {
         db`ALTER TABLE sessions ADD COLUMN IF NOT EXISTS pin_unlocked_at BIGINT`,
         db`ALTER TABLE sessions ADD COLUMN IF NOT EXISTS pin_failures INTEGER NOT NULL DEFAULT 0`,
         db`ALTER TABLE sessions ADD COLUMN IF NOT EXISTS pin_locked_until BIGINT`,
+        db`ALTER TABLE user_pins ADD COLUMN IF NOT EXISTS pin_failures INTEGER NOT NULL DEFAULT 0`,
+        db`ALTER TABLE user_pins ADD COLUMN IF NOT EXISTS pin_locked_until BIGINT`,
       ]);
       await Promise.all([
         db`CREATE INDEX IF NOT EXISTS sessions_expires_at_idx ON sessions (expires_at)`,
@@ -265,7 +277,7 @@ async function createGoogleLoginSessionQuery(
   user: AuthUser,
   sessionTokenHash: string,
   expiresAt: number
-): Promise<{ preferences: BudgetPreferences; hasPin: boolean }> {
+): Promise<{ preferences: Pick<BudgetPreferences, "theme" | "autoLogoutMinutes">; hasPin: boolean }> {
   const rows = (await sql()`
     WITH expired_sessions AS (
       DELETE FROM sessions
@@ -287,7 +299,8 @@ async function createGoogleLoginSessionQuery(
       RETURNING user_id
     )
     SELECT
-      preferences.data,
+      preferences.data->>'theme' AS theme,
+      preferences.data->>'autoLogoutMinutes' AS "autoLogoutMinutes",
       EXISTS (
         SELECT 1
         FROM user_pins
@@ -295,24 +308,32 @@ async function createGoogleLoginSessionQuery(
       ) AS "hasPin"
     FROM created_session
     LEFT JOIN preferences ON preferences.user_id = created_session.user_id
-  `) as Array<{ data?: BudgetPreferences; hasPin: boolean }>;
+  `) as Array<{ theme?: string | null; autoLogoutMinutes?: string | null; hasPin: boolean }>;
   const row = rows[0];
+  const parsedAutoLogout = Number(row?.autoLogoutMinutes);
   return {
-    preferences: { ...PREFS_DEFAULT, ...(row?.data ?? {}) },
+    preferences: {
+      theme: row?.theme === "dark" ? "dark" : PREFS_DEFAULT.theme,
+      autoLogoutMinutes:
+        Number.isInteger(parsedAutoLogout) && parsedAutoLogout >= 1 && parsedAutoLogout <= 1_440
+          ? parsedAutoLogout
+          : PREFS_DEFAULT.autoLogoutMinutes,
+    },
     hasPin: Boolean(row?.hasPin),
   };
 }
 
 /**
  * Creates the Google session and returns everything needed to render the PIN
- * gate in one database round-trip. Normal requests skip schema DDL; a fresh
- * database still self-recovers by initializing the schema and retrying once.
+ * gate in one database round-trip without leaking private preferences before
+ * PIN unlock. Normal requests skip schema DDL; a fresh database still
+ * self-recovers by initializing the schema and retrying once.
  */
 export async function createGoogleLoginSession(
   user: AuthUser,
   sessionTokenHash: string,
   expiresAt: number
-): Promise<{ preferences: BudgetPreferences; hasPin: boolean }> {
+): Promise<{ preferences: Pick<BudgetPreferences, "theme" | "autoLogoutMinutes">; hasPin: boolean }> {
   try {
     return await createGoogleLoginSessionQuery(user, sessionTokenHash, expiresAt);
   } catch (error) {
@@ -327,21 +348,21 @@ export async function deleteSession(tokenHash: string): Promise<void> {
   await sql()`DELETE FROM sessions WHERE token_hash = ${tokenHash}`;
 }
 
-export async function getPinAttemptState(tokenHash: string): Promise<{ failures: number; lockedUntil: number | null } | null> {
+export async function getPinAttemptState(userId: string): Promise<{ failures: number; lockedUntil: number | null } | null> {
   await ensureSchema();
   const rows = (await sql()`
     SELECT pin_failures AS failures, pin_locked_until AS "lockedUntil"
-    FROM sessions
-    WHERE token_hash = ${tokenHash}
+    FROM user_pins
+    WHERE user_id = ${userId}
     LIMIT 1
   `) as Array<{ failures: number; lockedUntil: number | null }>;
   return rows[0] ?? null;
 }
 
-export async function recordPinFailure(tokenHash: string, now: number, maxFailures: number, lockMs: number): Promise<void> {
+export async function recordPinFailure(userId: string, now: number, maxFailures: number, lockMs: number): Promise<void> {
   await ensureSchema();
   await sql()`
-    UPDATE sessions
+    UPDATE user_pins
     SET
       pin_failures = CASE
         WHEN pin_locked_until IS NOT NULL AND pin_locked_until <= ${now} THEN 1
@@ -352,17 +373,24 @@ export async function recordPinFailure(tokenHash: string, now: number, maxFailur
           THEN ${now + lockMs}
         ELSE NULL
       END
-    WHERE token_hash = ${tokenHash}
+    WHERE user_id = ${userId}
   `;
 }
 
-export async function unlockSession(tokenHash: string, now: number): Promise<void> {
+export async function unlockSession(tokenHash: string, userId: string, now: number): Promise<void> {
   await ensureSchema();
-  await sql()`
-    UPDATE sessions
-    SET pin_unlocked_at = ${now}, pin_failures = 0, pin_locked_until = NULL
-    WHERE token_hash = ${tokenHash}
-  `;
+  await Promise.all([
+    sql()`
+      UPDATE sessions
+      SET pin_unlocked_at = ${now}, pin_failures = 0, pin_locked_until = NULL
+      WHERE token_hash = ${tokenHash}
+    `,
+    sql()`
+      UPDATE user_pins
+      SET pin_failures = 0, pin_locked_until = NULL
+      WHERE user_id = ${userId}
+    `,
+  ]);
 }
 
 export async function getPreferences(userId: string): Promise<BudgetPreferences> {
@@ -414,7 +442,7 @@ async function patchPreferencesForSessionQuery(
     WITH authenticated AS (
       SELECT user_id
       FROM sessions
-      WHERE token_hash = ${tokenHash} AND expires_at > ${now}
+      WHERE token_hash = ${tokenHash} AND expires_at > ${now} AND pin_unlocked_at IS NOT NULL
       LIMIT 1
     )
     INSERT INTO preferences (user_id, data, updated_at)
@@ -476,7 +504,7 @@ async function patchCategoryOverrideForSessionQuery(
         WITH authenticated AS (
           SELECT user_id
           FROM sessions
-          WHERE token_hash = ${sessionTokenHash} AND expires_at > ${now}
+          WHERE token_hash = ${sessionTokenHash} AND expires_at > ${now} AND pin_unlocked_at IS NOT NULL
           LIMIT 1
         )
         INSERT INTO preferences (user_id, data, updated_at)
@@ -496,7 +524,7 @@ async function patchCategoryOverrideForSessionQuery(
         WITH authenticated AS (
           SELECT user_id
           FROM sessions
-          WHERE token_hash = ${sessionTokenHash} AND expires_at > ${now}
+          WHERE token_hash = ${sessionTokenHash} AND expires_at > ${now} AND pin_unlocked_at IS NOT NULL
           LIMIT 1
         )
         INSERT INTO preferences (user_id, data, updated_at)

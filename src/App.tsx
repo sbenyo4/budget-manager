@@ -292,14 +292,8 @@ function BudgetApp() {
           setPreferencesLoading(false);
           return;
         }
-        const savedPreferences = await loadPreferences();
-        if (cancelled) return;
         setUser(session.user);
         setPinGate("checking");
-        preferencesRef.current = savedPreferences;
-        persistedPreferencesRef.current = savedPreferences;
-        setPreferences(savedPreferences);
-        setTheme(savedPreferences.theme);
         setPreferencesLoading(false);
       })
       .catch((err: unknown) => {
@@ -361,6 +355,21 @@ function BudgetApp() {
   useEffect(() => {
     if (!user || pinGate !== "unlocked") return;
     let cancelled = false;
+    setPreferencesLoading(true);
+    loadPreferences()
+      .then((savedPreferences) => {
+        if (cancelled) return;
+        preferencesRef.current = savedPreferences;
+        persistedPreferencesRef.current = savedPreferences;
+        setPreferences(savedPreferences);
+        setTheme(savedPreferences.theme);
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) setError(err instanceof Error ? err.message : String(err));
+      })
+      .finally(() => {
+        if (!cancelled) setPreferencesLoading(false);
+      });
     loadServiceSettings()
       .then((settings) => {
         if (!cancelled) setServiceSettings(settings);
