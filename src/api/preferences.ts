@@ -31,6 +31,7 @@ export interface BudgetPreferences {
   alertApprovals: Record<string, number>;
   transactionNotes: Record<string, string>;
   savedSearches: SavedSearch[];
+  todoTransactionIds: string[];
   highAmountThreshold: number;
   mediumHighlightThreshold: number;
   highHighlightThreshold: number;
@@ -79,6 +80,7 @@ export const emptyPreferences: BudgetPreferences = {
   alertApprovals: {},
   transactionNotes: {},
   savedSearches: [],
+  todoTransactionIds: [],
   highAmountThreshold: 5000,
   mediumHighlightThreshold: 400,
   highHighlightThreshold: 1000,
@@ -149,6 +151,9 @@ function normalizeClientPreferences(value: Partial<BudgetPreferences>): BudgetPr
             item.name.trim().length > 0
         )
       : emptyPreferences.savedSearches,
+    todoTransactionIds: Array.isArray(value.todoTransactionIds)
+      ? [...new Set(value.todoTransactionIds.filter((item): item is string => typeof item === "string" && item.trim().length > 0))]
+      : emptyPreferences.todoTransactionIds,
     highCheckingBalanceThreshold:
       typeof value.highCheckingBalanceThreshold === "number" &&
       Number.isFinite(value.highCheckingBalanceThreshold) &&
@@ -336,6 +341,9 @@ export async function patchPreferences(preferences: Partial<BudgetPreferences>):
   }
   if (preferences.savedSearches && !Array.isArray(saved.savedSearches)) {
     throw new Error("החיפוש השמור לא נשמר בשרת. יש לעדכן (לפרוס) את שירות ה-API ולנסות שוב.");
+  }
+  if (preferences.todoTransactionIds && !Array.isArray(saved.todoTransactionIds)) {
+    throw new Error("סימון לטיפול לא נשמר בשרת. יש לעדכן (לפרוס) את שירות ה-API ולנסות שוב.");
   }
   if (
     (preferences.mediumHighlightThreshold !== undefined &&

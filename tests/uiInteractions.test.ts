@@ -426,3 +426,66 @@ test("the bank outflow tile breaks down total outflow into non-securities and se
     restoreDom();
   }
 });
+
+test("a user can flag transactions to handle, view all flagged items across periods, and clear them", async () => {
+  const restoreDom = installDom();
+  const { cleanup, render } = await import("@testing-library/react");
+  const userEvent = (await import("@testing-library/user-event")).default;
+  const user = userEvent.setup({ document: globalThis.document });
+  const bankTx = (id: string, date: string, merchant: string, amount: number): Transaction => ({
+    id,
+    date,
+    merchant,
+    amount,
+    status: "BOOKED",
+    source: "bank",
+    type: "expense",
+    categoryMain: "LEISURE",
+    categorySub: "OTHER",
+  });
+  const transactions = [
+    bankTx("july-flagged", "2026-07-10", "Old Dispute", 450),
+    bankTx("sep-to-flag", "2026-09-12", "Check Subscription", 120),
+    bankTx("sep-clean", "2026-09-15", "Normal Grocery", 80),
+  ];
+  const periods = [{ key: "sep", label: "ספטמבר", from: "2026-09-01", to: "2026-09-30", salaryBased: true }];
+
+  try {
+    let currentPreferences = { ...emptyPreferences, todoTransactionIds: ["july-flagged"] };
+    const rerenderWith = (next: typeof emptyPreferences) => {
+      currentPreferences = next;
+      view.rerender(createElement(MonthlyView, {
+        transactions,
+        periods,
+        bankBalance: null,
+        preferences: currentPreferences,
+        onPreferencesChange: rerenderWith,
+      }));
+    };
+    const view = render(createElement(MonthlyView, {
+      transactions,
+      periods,
+      bankBalance: null,
+      preferences: currentPreferences,
+      onPreferencesChange: rerenderWith,
+    }));
+
+    const flagButtons = view.getAllByRole("button", { name: "סימון העסקה לטיפול" });
+    await user.click(flagButtons[1]);
+    assert.deepEqual(currentPreferences.todoTransactionIds, ["july-flagged", "sep-to-flag"]);
+
+    await user.click(view.getByRole("button", { name: /^לטיפול/ }));
+    assert.ok(view.getByText("Old Dispute"));
+    assert.ok(view.getByText("Check Subscription"));
+    assert.equal(view.queryByText("Normal Grocery"), null);
+
+    const unflagButtons = view.getAllByRole("button", { name: "הסרת סימון לטיפול" });
+    await user.click(unflagButtons[0]);
+    assert.deepEqual(currentPreferences.todoTransactionIds, ["july-flagged"]);
+    assert.equal(view.queryByText("Check Subscription"), null);
+    assert.ok(view.getByText("Old Dispute"));
+  } finally {
+    cleanup();
+    restoreDom();
+  }
+});

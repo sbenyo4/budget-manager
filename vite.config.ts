@@ -39,6 +39,7 @@ const PREFS_DEFAULT = {
   alertApprovals: {},
   transactionNotes: {},
   savedSearches: [],
+  todoTransactionIds: [],
   highAmountThreshold: 5000,
   mediumHighlightThreshold: 400,
   highHighlightThreshold: 1000,

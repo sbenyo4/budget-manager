@@ -156,6 +156,9 @@ function changedPreferences(previous: BudgetPreferences, next: BudgetPreferences
   if (JSON.stringify(previous.savedSearches) !== JSON.stringify(next.savedSearches)) {
     patch.savedSearches = next.savedSearches;
   }
+  if (JSON.stringify(previous.todoTransactionIds) !== JSON.stringify(next.todoTransactionIds)) {
+    patch.todoTransactionIds = next.todoTransactionIds;
+  }
   return patch;
 }
 

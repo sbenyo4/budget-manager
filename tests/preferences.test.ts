@@ -165,6 +165,14 @@ test("saved searches sanitize malformed entries and retain valid filter combinat
   ]);
 });
 
+test("todo transaction IDs deduplicate, trim, and drop blank values", () => {
+  const normalized = normalizePreferences({
+    todoTransactionIds: [" tx-1 ", "tx-2", "tx-1", "   ", 42 as unknown as string],
+  });
+
+  assert.deepEqual(normalized.todoTransactionIds, ["tx-1", "tx-2"]);
+});
+
 test("the client accepts an alert approval only when the server echoes every saved baseline", () => {
   const requested = {
     "price:netflix": 65,

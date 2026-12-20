@@ -160,6 +160,9 @@ export function normalizePreferencesPatch(body: Partial<BudgetPreferences>): Par
   if (Array.isArray(body.savedSearches)) {
     patch.savedSearches = savedSearchArray(body.savedSearches);
   }
+  if (Array.isArray(body.todoTransactionIds)) {
+    patch.todoTransactionIds = [...new Set(stringArray(body.todoTransactionIds).map((id) => id.trim()).filter(Boolean))];
+  }
   if (Number.isFinite(threshold) && threshold >= 0 && threshold <= 1_000_000_000) {
     patch.highAmountThreshold = threshold;
   }

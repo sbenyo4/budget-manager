@@ -66,6 +66,15 @@ function OneTimeIcon() {
   );
 }
 
+function FlagIcon() {
+  return (
+    <svg className="todo-flag-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="M5 3v18" />
+      <path className="todo-flag-banner" d="M5 4h11l-2.5 4.5L16 13H5" />
+    </svg>
+  );
+}
+
 interface Props {
   /** Full (multi-month) transaction list — needed to find the last card debit */
   transactions: Transaction[];
@@ -633,6 +642,7 @@ export function MonthlyView({
   const [pendingDetailsOpen, setPendingDetailsOpen] = useState(false);
   const [pendingMonthFilter, setPendingMonthFilter] = useState<string | null>(null);
   const [expenseScope, setExpenseScope] = useState<ExpenseScope>("all");
+  const [todoOnly, setTodoOnly] = useState(false);
   const [categoryViewMode, setCategoryViewMode] = useState<CategoryViewMode>("transactions");
   const normalizedSearchQuery = useMemo(() => activeSearchQuery(searchQuery), [searchQuery]);
   const visibleSearchQuery = visibleSearchTerm(searchQuery);
@@ -644,12 +654,27 @@ export function MonthlyView({
   const installmentOverrides = preferences.installmentOverrides;
   const transactionNotes = preferences.transactionNotes ?? {};
   const savedSearches = preferences.savedSearches ?? [];
+  const todoTransactionIds = useMemo(
+    () => new Set(preferences.todoTransactionIds ?? []),
+    [preferences.todoTransactionIds]
+  );
   const oneTimeExpenses = useMemo(() => new Set(preferences.oneTimeExpenses), [preferences.oneTimeExpenses]);
   const fixedExpenses = useMemo(() => new Set(preferences.fixedExpenses), [preferences.fixedExpenses]);
   const mediumHighlightThreshold = preferences.mediumHighlightThreshold;
   const highHighlightThreshold = preferences.highHighlightThreshold;
   const categorizedTransactions = transactions;
   const fallbackDebitDetails = useMemo(() => fallbackCardDebitDetails(categorizedTransactions), [categorizedTransactions]);
+  const activeTodoCount = useMemo(() => {
+    if (todoTransactionIds.size === 0) return 0;
+    const matched = new Set<string>();
+    for (const tx of categorizedTransactions) {
+      if (todoTransactionIds.has(tx.id)) matched.add(tx.id);
+      for (const detail of tx.detailTransactions ?? []) {
+        if (todoTransactionIds.has(detail.id)) matched.add(detail.id);
+      }
+    }
+    return matched.size;
+  }, [categorizedTransactions, todoTransactionIds]);
   const effectiveCategoryMain = useCallback(
     (tx: Transaction) => sectionOverrides[overrideKey(tx.categoryMain, merchantKey(tx))] ?? tx.categoryMain,
     [sectionOverrides]
@@ -1058,16 +1083,34 @@ export function MonthlyView({
     [categoryFilter, expenseScope, sortedAccountMovements, sortedCategoryMovements]
   );
   const searchCandidates = useMemo(() => {
+    if (todoOnly) {
+      if (cardFilter) {
+        return categorizedTransactions.filter((tx) => tx.source === "card" && matchesCardFilter(tx, cardFilter));
+      }
+      const accountMovements = accountMovementsForDisplay(
+        categorizedTransactions.filter(isBookedBankMovement),
+        reflectedPendingTransactions
+      );
+      const attachedDetailIds = new Set<string>();
+      for (const tx of accountMovements) {
+        const details = tx.detailTransactions?.length ? tx.detailTransactions : fallbackDebitDetails.get(tx.id) ?? [];
+        for (const detail of details) attachedDetailIds.add(detail.id);
+      }
+      const unattachedTodoCards = categorizedTransactions.filter(
+        (tx) => tx.source === "card" && todoTransactionIds.has(tx.id) && !attachedDetailIds.has(tx.id)
+      );
+      return [...accountMovements, ...unattachedTodoCards];
+    }
     if (!hasAdvancedSearch) return categoryListed;
     if (cardFilter) {
       return categorizedTransactions.filter((tx) => tx.source === "card" && matchesCardFilter(tx, cardFilter));
     }
     return accountMovementsForDisplay(categorizedTransactions.filter(isBookedBankMovement), reflectedPendingTransactions);
-  }, [cardFilter, categorizedTransactions, categoryListed, hasAdvancedSearch, reflectedPendingTransactions]);
+  }, [cardFilter, categorizedTransactions, categoryListed, fallbackDebitDetails, hasAdvancedSearch, reflectedPendingTransactions, todoOnly, todoTransactionIds]);
   const txMatchesVisibleSearch = useCallback(
     (tx: Transaction) => {
       const debitDetails = tx.detailTransactions?.length ? tx.detailTransactions : fallbackDebitDetails.get(tx.id) ?? [];
-      if (!hasAdvancedSearch) {
+      if (!hasAdvancedSearch && !todoOnly) {
         if (!normalizedSearchQuery) return true;
         return (
           txSelfMatchesSearch(tx, normalizedSearchQuery, effectiveCategoryMain(tx), transactionNotes[tx.id]) ||
@@ -1079,9 +1122,10 @@ export function MonthlyView({
         );
       }
       const matchesAllFilters = (candidate: Transaction, detail = false) => {
+        if (todoOnly && !todoTransactionIds.has(candidate.id)) return false;
         if (categoryFilter && effectiveCategoryMain(candidate) !== categoryFilter) return false;
         if (!isInExpenseScope(candidate, expenseScope, fixedExpenseKeys)) return false;
-        if (!transactionMatchesAdvancedSearch(candidate, advancedSearch)) return false;
+        if (hasAdvancedSearch && !transactionMatchesAdvancedSearch(candidate, advancedSearch)) return false;
         return detail
           ? detailSelfMatchesSearch(candidate, normalizedSearchQuery, effectiveCategoryMain(candidate), transactionNotes[candidate.id])
           : txSelfMatchesSearch(candidate, normalizedSearchQuery, effectiveCategoryMain(candidate), transactionNotes[candidate.id]);
@@ -1090,7 +1134,7 @@ export function MonthlyView({
         matchesAllFilters(tx) || debitDetails.some((detail) => matchesAllFilters(detail, true))
       );
     },
-    [advancedSearch, categoryFilter, effectiveCategoryMain, expenseScope, fallbackDebitDetails, fixedExpenseKeys, hasAdvancedSearch, normalizedSearchQuery, transactionNotes]
+    [advancedSearch, categoryFilter, effectiveCategoryMain, expenseScope, fallbackDebitDetails, fixedExpenseKeys, hasAdvancedSearch, normalizedSearchQuery, todoOnly, todoTransactionIds, transactionNotes]
   );
   const toggleCategoryInCalculation = useCallback((key: string) => {
     setExcludedCategories((prev) => {
@@ -1115,6 +1159,7 @@ export function MonthlyView({
     (tx: Transaction) => {
       const all = tx.detailTransactions?.length ? tx.detailTransactions : fallbackDebitDetails.get(tx.id) ?? [];
       return all.filter((detail) => {
+        if (todoOnly && !todoTransactionIds.has(detail.id)) return false;
         if (categoryFilter && effectiveCategoryMain(detail) !== categoryFilter) return false;
         if (!isInExpenseScope(detail, expenseScope, fixedExpenseKeys)) return false;
         if (cardFilter && !matchesCardFilter(detail, cardFilter)) return false;
@@ -1135,6 +1180,8 @@ export function MonthlyView({
       fixedExpenseKeys,
       hasAdvancedSearch,
       normalizedSearchQuery,
+      todoOnly,
+      todoTransactionIds,
       transactionNotes,
     ]
   );
@@ -1255,6 +1302,14 @@ export function MonthlyView({
     onPreferencesChange({ ...currentPreferences, transactionNotes: next });
   }, [onPreferencesChange]);
 
+  const toggleTodoTransaction = useCallback((transactionId: string) => {
+    const currentPreferences = latestPreferencesRef.current;
+    const next = new Set(currentPreferences.todoTransactionIds ?? []);
+    if (next.has(transactionId)) next.delete(transactionId);
+    else next.add(transactionId);
+    onPreferencesChange({ ...currentPreferences, todoTransactionIds: [...next] });
+  }, [onPreferencesChange]);
+
   const clearAllFilters = useCallback(() => {
     setCategoryFilter(null);
     setCategoryViewMode("transactions");
@@ -1262,6 +1317,7 @@ export function MonthlyView({
     setSearchQuery("");
     setAdvancedSearch(EMPTY_ADVANCED_SEARCH);
     setExpenseScope("all");
+    setTodoOnly(false);
     setSaveSearchOpen(false);
     setSaveSearchName("");
   }, []);
@@ -1454,6 +1510,17 @@ export function MonthlyView({
             חד פעמי
           </button>
         </div>
+        <button
+          type="button"
+          className={`todo-filter-button ${todoOnly ? "active" : ""} ${activeTodoCount > 0 ? "has-items" : ""}`}
+          aria-pressed={todoOnly}
+          onClick={() => setTodoOnly((current) => !current)}
+          title={todoOnly ? "הצגת כל העסקאות" : "הצגת כל העסקאות שסומנו לטיפול"}
+        >
+          <FlagIcon />
+          <span>לטיפול</span>
+          {activeTodoCount > 0 && <span className="todo-filter-count">{activeTodoCount}</span>}
+        </button>
         <span className="period-hint">{expenseScopeLabel(expenseScope)}</span>
       </div>
 
@@ -1714,6 +1781,19 @@ export function MonthlyView({
                         <li key={tx.id} className={`pending-card-item ${transactionHighlightClass(tx, mediumHighlightThreshold, highHighlightThreshold)}`.trim()}>
                           <span className="pending-card-date">{highlightSearchText(formatShortDate(tx.date), visibleSearchQuery)}</span>
                           <span className="pending-card-merchant">
+                            <button
+                              type="button"
+                              className={`todo-flag-action compact ${todoTransactionIds.has(tx.id) ? "active" : ""}`}
+                              aria-pressed={todoTransactionIds.has(tx.id)}
+                              aria-label={todoTransactionIds.has(tx.id) ? "הסרת סימון לטיפול" : "סימון העסקה לטיפול"}
+                              title={todoTransactionIds.has(tx.id) ? "הסרת סימון לטיפול" : "סימון לטיפול"}
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                toggleTodoTransaction(tx.id);
+                              }}
+                            >
+                              <FlagIcon />
+                            </button>
                             {highlightSearchText(tx.merchant, visibleSearchQuery)}
                             {installment && <span className="sub-label"> · {installment}</span>}
                             {tx.installment?.monthlyAmountPending && (
@@ -1769,6 +1849,19 @@ export function MonthlyView({
                         <li key={tx.id} className={`pending-card-item ${transactionHighlightClass(tx, mediumHighlightThreshold, highHighlightThreshold)}`.trim()}>
                           <span className="pending-card-date">{highlightSearchText(formatShortDate(tx.date), visibleSearchQuery)}</span>
                           <span className="pending-card-merchant">
+                            <button
+                              type="button"
+                              className={`todo-flag-action compact ${todoTransactionIds.has(tx.id) ? "active" : ""}`}
+                              aria-pressed={todoTransactionIds.has(tx.id)}
+                              aria-label={todoTransactionIds.has(tx.id) ? "הסרת סימון לטיפול" : "סימון העסקה לטיפול"}
+                              title={todoTransactionIds.has(tx.id) ? "הסרת סימון לטיפול" : "סימון לטיפול"}
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                toggleTodoTransaction(tx.id);
+                              }}
+                            >
+                              <FlagIcon />
+                            </button>
                             {highlightSearchText(tx.merchant, visibleSearchQuery)}
                             {installment && <span className="sub-label"> · {installment}</span>}
                           </span>
@@ -1814,14 +1907,15 @@ export function MonthlyView({
       <section className="period-detail">
         <div className="detail-header">
           <h2>
-            {categoryFilter ? "תנועות בקטגוריה" : cardFilter ? "עסקאות בכרטיס" : "תנועות חשבון בפועל"}
+            {todoOnly ? "עסקאות לטיפול" : categoryFilter ? "תנועות בקטגוריה" : cardFilter ? "עסקאות בכרטיס" : "תנועות חשבון בפועל"}
+            {todoOnly && <span className="filter-tag"> · לטיפול ({activeTodoCount})</span>}
             {categoryFilter && <span className="filter-tag"> · {categoryLabel(categoryFilter)}</span>}
             {cardFilter && <span className="filter-tag"> · כרטיס {cardFilter}</span>}
             {hasActiveSearch && <span className="filter-tag"> · "{visibleSearchQuery}"</span>}
             {hasAdvancedSearch && <span className="filter-tag"> · {advancedFilterLabel}</span>}
             {expenseScope !== "all" && <span className="filter-tag"> · {expenseScopeLabel(expenseScope)}</span>}
           </h2>
-          {(categoryFilter || cardFilter || hasAnySearch || expenseScope !== "all") && (
+          {(todoOnly || categoryFilter || cardFilter || hasAnySearch || expenseScope !== "all") && (
             <div className="detail-header-actions">
               {saveSearchOpen ? (
                 <form
@@ -2008,17 +2102,21 @@ export function MonthlyView({
                 const isTransactionExcluded = canToggleTransaction && excludedTransactionIds.has(displayTx.id);
                 const displayDate = new Date(`${displayTx.date}T00:00:00`).toLocaleDateString("he-IL", { day: "numeric", month: "numeric" });
                 const canExpandDebit = isCardDebit(tx) && debitDetails.length > 1;
-                const isExpandedBySearch = canExpandDebit && detailMatchesSearch(
-                  debitDetails,
-                  normalizedSearchQuery,
-                  effectiveCategoryMain,
-                  (detail) => transactionNotes[detail.id]
+                const isExpandedBySearch = canExpandDebit && (
+                  todoOnly ||
+                  detailMatchesSearch(
+                    debitDetails,
+                    normalizedSearchQuery,
+                    effectiveCategoryMain,
+                    (detail) => transactionNotes[detail.id]
+                  )
                 );
                 const isExpanded = expandedDebitId === tx.id || isExpandedBySearch;
                 const toggleDebitDetails = () => setExpandedDebitId(isExpanded ? null : tx.id);
                 const canExpandTransactionDetails = !isCardDebit(tx) || Boolean(singleDebitDetail);
                 const isTransactionDetailsExpanded = expandedTransactionId === displayTx.id;
                 const displayNote = transactionNotes[displayTx.id];
+                const isDisplayTodo = todoTransactionIds.has(displayTx.id);
                 const cardSummary =
                   isCardDebit(tx) || displayTx.source === "card" ? cardDigitsSummary(displayTx, debitDetails) : null;
                 const sourceLabel = cardSummary ?? (tx.source === "card" ? "אשראי" : "");
@@ -2093,6 +2191,21 @@ export function MonthlyView({
                       <span className="sub-label"> · לא נמצא פירוט תואם בדיווח חברת האשראי</span>
                     )}
                       </span>
+                    {canExpandTransactionDetails && (
+                      <button
+                        type="button"
+                        className={`todo-flag-action ${isDisplayTodo ? "active" : ""}`}
+                        aria-pressed={isDisplayTodo}
+                        aria-label={isDisplayTodo ? "הסרת סימון לטיפול" : "סימון העסקה לטיפול"}
+                        title={isDisplayTodo ? "הסרת סימון לטיפול" : "סימון לטיפול"}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          toggleTodoTransaction(displayTx.id);
+                        }}
+                      >
+                        <FlagIcon />
+                      </button>
+                    )}
                     {canExpandTransactionDetails && (
                       <button
                         type="button"
@@ -2242,6 +2355,7 @@ export function MonthlyView({
                           const detailAmount = detail.notCharged ? "לא חויב" : formatILS(detail.amount);
                           const isDetailInformationExpanded = expandedTransactionId === detail.id;
                           const detailNote = transactionNotes[detail.id];
+                          const isDetailTodo = todoTransactionIds.has(detail.id);
                           return (
                             <li key={detail.id} className={`debit-detail-item ${isDetailTransactionExcluded ? "excluded-transaction" : ""} ${transactionHighlightClass(detail, mediumHighlightThreshold, highHighlightThreshold)}`.trim()}>
                               <span className="debit-detail-date">
@@ -2265,6 +2379,19 @@ export function MonthlyView({
                                   <PowerIcon />
                                 </button>
                                 <span className="debit-detail-merchant-text">{highlightSearchText(detail.merchant, visibleSearchQuery)}</span>
+                                <button
+                                  type="button"
+                                  className={`todo-flag-action compact ${isDetailTodo ? "active" : ""}`}
+                                  aria-pressed={isDetailTodo}
+                                  aria-label={isDetailTodo ? "הסרת סימון לטיפול" : "סימון העסקה לטיפול"}
+                                  title={isDetailTodo ? "הסרת סימון לטיפול" : "סימון לטיפול"}
+                                  onClick={(event) => {
+                                    event.stopPropagation();
+                                    toggleTodoTransaction(detail.id);
+                                  }}
+                                >
+                                  <FlagIcon />
+                                </button>
                                 <button
                                   type="button"
                                   className={`transaction-details-toggle compact ${detailNote ? "has-note" : ""}`}

@@ -3263,6 +3263,118 @@ h1 {
   color: var(--must);
 }
 
+.todo-filter-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-1);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 550;
+  cursor: pointer;
+  transition: border-color 120ms ease, background-color 120ms ease, color 120ms ease;
+}
+
+.todo-filter-button:hover {
+  border-color: var(--avoid);
+  color: var(--avoid);
+}
+
+.todo-filter-button.has-items {
+  border-color: var(--avoid);
+  color: var(--avoid);
+}
+
+.todo-filter-button.active {
+  background: var(--avoid);
+  border-color: var(--avoid);
+  color: #ffffff;
+}
+
+.todo-filter-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--avoid-wash);
+  color: var(--avoid);
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.todo-filter-button.active .todo-filter-count {
+  background: rgba(255, 255, 255, 0.24);
+  color: #ffffff;
+}
+
+.todo-flag-action {
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  display: inline-grid;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--surface-1);
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: border-color 120ms ease, background-color 120ms ease, color 120ms ease;
+}
+
+.todo-flag-action.compact {
+  width: 21px;
+  height: 21px;
+}
+
+.todo-flag-action:hover {
+  border-color: var(--avoid);
+  color: var(--avoid);
+  background: var(--avoid-wash);
+}
+
+.todo-flag-action.active {
+  border-color: var(--avoid);
+  background: var(--avoid-wash);
+  color: var(--avoid);
+}
+
+.todo-flag-action:focus-visible,
+.todo-filter-button:focus-visible {
+  outline: 2px solid var(--must);
+  outline-offset: 2px;
+}
+
+.todo-flag-icon {
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.todo-flag-action.active .todo-flag-banner,
+.todo-filter-button.active .todo-flag-banner {
+  fill: currentColor;
+}
+
+.pending-card-merchant {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .debit-detail-row td {
   background: var(--control-wash);
   padding: 12px 16px;

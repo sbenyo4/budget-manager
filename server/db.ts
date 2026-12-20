@@ -31,6 +31,7 @@ export interface BudgetPreferences {
   alertApprovals: Record<string, number>;
   transactionNotes: Record<string, string>;
   savedSearches: SavedSearch[];
+  todoTransactionIds: string[];
   highAmountThreshold: number;
   mediumHighlightThreshold: number;
   highHighlightThreshold: number;
@@ -65,6 +66,7 @@ export const PREFS_DEFAULT: BudgetPreferences = {
   alertApprovals: {},
   transactionNotes: {},
   savedSearches: [],
+  todoTransactionIds: [],
   highAmountThreshold: 5000,
   mediumHighlightThreshold: 400,
   highHighlightThreshold: 1000,
