@@ -10,7 +10,7 @@ import {
   selectPendingCardTransactions,
   summarizePendingBillingMonths,
 } from "../logic/pendingBilling";
-import type { BudgetPreferences } from "../api/preferences";
+import type { BudgetPreferences, SavedSearch } from "../api/preferences";
 import { displaySubLabel, mainColor } from "../logic/categoryNames";
 import {
   categoryChoices,
@@ -101,6 +101,14 @@ function SaveNoteIcon() {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
       <path d="M5 12.5 9.5 17 19 7.5" />
+    </svg>
+  );
+}
+
+function BookmarkIcon() {
+  return (
+    <svg className="saved-search-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="M6 4h12a1 1 0 0 1 1 1v15l-7-4.5L5 20V5a1 1 0 0 1 1-1Z" />
     </svg>
   );
 }
@@ -482,6 +490,53 @@ function advancedSearchLabel(filters: AdvancedSearchFilters): string {
         : `עד ${filters.maxAmount} ₪`);
   }
   return parts.join(" · ");
+}
+
+function savedSearchAdvancedFilters(saved: SavedSearch): AdvancedSearchFilters {
+  return {
+    dateMode: saved.dateMode ?? "none",
+    dateFrom: saved.dateFrom ?? "",
+    dateTo: saved.dateTo ?? "",
+    monthsBack: saved.monthsBack ?? "",
+    minAmount: saved.minAmount ?? "",
+    maxAmount: saved.maxAmount ?? "",
+  };
+}
+
+function savedSearchSummary(saved: SavedSearch): string {
+  const parts: string[] = [];
+  if (saved.searchQuery) parts.push(`"${saved.searchQuery}"`);
+  const advanced = advancedSearchLabel(savedSearchAdvancedFilters(saved));
+  if (advanced) parts.push(advanced);
+  if (saved.categoryFilter) parts.push(categoryLabel(saved.categoryFilter));
+  if (saved.cardFilter) parts.push(`כרטיס ${saved.cardFilter}`);
+  if (saved.expenseScope && saved.expenseScope !== "all") parts.push(expenseScopeLabel(saved.expenseScope));
+  return parts.join(" · ") || saved.name;
+}
+
+function savedSearchMatchesState(
+  saved: SavedSearch,
+  state: {
+    searchQuery: string;
+    categoryFilter: string | null;
+    cardFilter: string;
+    expenseScope: ExpenseScope;
+    advancedSearch: AdvancedSearchFilters;
+  }
+): boolean {
+  const savedAdvanced = savedSearchAdvancedFilters(saved);
+  return (
+    (saved.searchQuery ?? "") === state.searchQuery.trim() &&
+    (saved.categoryFilter ?? null) === state.categoryFilter &&
+    (saved.cardFilter ?? "") === state.cardFilter &&
+    (saved.expenseScope ?? "all") === state.expenseScope &&
+    savedAdvanced.dateMode === state.advancedSearch.dateMode &&
+    savedAdvanced.dateFrom === state.advancedSearch.dateFrom &&
+    savedAdvanced.dateTo === state.advancedSearch.dateTo &&
+    savedAdvanced.monthsBack === state.advancedSearch.monthsBack &&
+    savedAdvanced.minAmount === state.advancedSearch.minAmount &&
+    savedAdvanced.maxAmount === state.advancedSearch.maxAmount
+  );
 }
 
 function weeklyExpenseBuckets(expenses: Transaction[], throughDate: string): WeeklyExpenseBucket[] {
@@ -888,6 +943,9 @@ export function MonthlyView({
   const [advancedSearch, setAdvancedSearch] = useState<AdvancedSearchFilters>(EMPTY_ADVANCED_SEARCH);
   const [advancedSearchDraft, setAdvancedSearchDraft] = useState<AdvancedSearchFilters>(EMPTY_ADVANCED_SEARCH);
   const [advancedSearchOpen, setAdvancedSearchOpen] = useState(false);
+  const [saveSearchOpen, setSaveSearchOpen] = useState(false);
+  const [saveSearchName, setSaveSearchName] = useState("");
+  const [modalSaveSearchName, setModalSaveSearchName] = useState("");
   const [expandedDebitId, setExpandedDebitId] = useState<string | null>(null);
   const [expandedTransactionId, setExpandedTransactionId] = useState<string | null>(null);
   const [merchantLookups, setMerchantLookups] = useState<Record<string, MerchantLookupState>>({});
@@ -907,6 +965,7 @@ export function MonthlyView({
   const sectionOverrides = preferences.sectionOverrides;
   const installmentOverrides = preferences.installmentOverrides;
   const transactionNotes = preferences.transactionNotes ?? {};
+  const savedSearches = preferences.savedSearches ?? [];
   const oneTimeExpenses = useMemo(() => new Set(preferences.oneTimeExpenses), [preferences.oneTimeExpenses]);
   const fixedExpenses = useMemo(() => new Set(preferences.fixedExpenses), [preferences.fixedExpenses]);
   const mediumHighlightThreshold = preferences.mediumHighlightThreshold;
@@ -1513,6 +1572,74 @@ export function MonthlyView({
     onPreferencesChange({ ...currentPreferences, transactionNotes: next });
   }, [onPreferencesChange]);
 
+  const clearAllFilters = useCallback(() => {
+    setCategoryFilter(null);
+    setCategoryViewMode("transactions");
+    setCardFilter("");
+    setSearchQuery("");
+    setAdvancedSearch(EMPTY_ADVANCED_SEARCH);
+    setExpenseScope("all");
+    setSaveSearchOpen(false);
+    setSaveSearchName("");
+  }, []);
+
+  const saveFilterPreset = useCallback((name: string, overrideAdvanced?: AdvancedSearchFilters) => {
+    const trimmedName = name.trim().slice(0, 80);
+    if (!trimmedName) return false;
+    const normalizedAdvanced = normalizeAdvancedSearch(overrideAdvanced ?? advancedSearch);
+    const trimmedQuery = searchQuery.trim();
+    const entry: SavedSearch = {
+      id: `search-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      name: trimmedName,
+      ...(trimmedQuery ? { searchQuery: trimmedQuery } : {}),
+      ...(categoryFilter ? { categoryFilter } : {}),
+      ...(cardFilter ? { cardFilter } : {}),
+      ...(expenseScope !== "all" ? { expenseScope } : {}),
+      ...(normalizedAdvanced.dateMode !== "none" ? { dateMode: normalizedAdvanced.dateMode } : {}),
+      ...(normalizedAdvanced.dateMode === "range" && normalizedAdvanced.dateFrom ? { dateFrom: normalizedAdvanced.dateFrom } : {}),
+      ...(normalizedAdvanced.dateMode === "range" && normalizedAdvanced.dateTo ? { dateTo: normalizedAdvanced.dateTo } : {}),
+      ...(normalizedAdvanced.dateMode === "months" && normalizedAdvanced.monthsBack ? { monthsBack: normalizedAdvanced.monthsBack } : {}),
+      ...(normalizedAdvanced.minAmount ? { minAmount: normalizedAdvanced.minAmount } : {}),
+      ...(normalizedAdvanced.maxAmount ? { maxAmount: normalizedAdvanced.maxAmount } : {}),
+    };
+    const currentPreferences = latestPreferencesRef.current;
+    const existing = currentPreferences.savedSearches ?? [];
+    const existingIndex = existing.findIndex((item) => item.name === trimmedName);
+    const next =
+      existingIndex >= 0
+        ? existing.map((item, index) => (index === existingIndex ? { ...entry, id: item.id } : item))
+        : [...existing, entry];
+    onPreferencesChange({ ...currentPreferences, savedSearches: next });
+    return true;
+  }, [advancedSearch, cardFilter, categoryFilter, expenseScope, onPreferencesChange, searchQuery]);
+
+  const applySavedSearch = useCallback((saved: SavedSearch) => {
+    const isAlreadyActive = savedSearchMatchesState(saved, {
+      searchQuery,
+      categoryFilter,
+      cardFilter,
+      expenseScope,
+      advancedSearch,
+    });
+    if (isAlreadyActive) {
+      clearAllFilters();
+      return;
+    }
+    setSearchQuery(saved.searchQuery ?? "");
+    setCategoryFilter(saved.categoryFilter ?? null);
+    setCategoryViewMode("transactions");
+    setCardFilter(saved.cardFilter ?? "");
+    setExpenseScope(saved.expenseScope ?? "all");
+    setAdvancedSearch(savedSearchAdvancedFilters(saved));
+    setSaveSearchOpen(false);
+  }, [advancedSearch, cardFilter, categoryFilter, clearAllFilters, expenseScope, searchQuery]);
+
+  const deleteSavedSearch = useCallback((id: string) => {
+    const currentPreferences = latestPreferencesRef.current;
+    const next = (currentPreferences.savedSearches ?? []).filter((item) => item.id !== id);
+    onPreferencesChange({ ...currentPreferences, savedSearches: next });
+  }, [onPreferencesChange]);
+
   if (!period) {
     return <p className="loading">אין נתונים להצגה.</p>;
   }
@@ -1587,6 +1714,7 @@ export function MonthlyView({
             aria-expanded={advancedSearchOpen}
             onClick={() => {
               setAdvancedSearchDraft({ ...advancedSearch });
+              setModalSaveSearchName("");
               setAdvancedSearchOpen(true);
             }}
           >
@@ -1608,6 +1736,49 @@ export function MonthlyView({
         </div>
         <span className="period-hint">{expenseScopeLabel(expenseScope)}</span>
       </div>
+
+      {savedSearches.length > 0 && (
+        <div className="saved-searches-bar" aria-label="חיפושים שמורים">
+          <span className="saved-searches-label">
+            <BookmarkIcon />
+            <span>חיפושים שמורים:</span>
+          </span>
+          <div className="saved-searches-list">
+            {savedSearches.map((saved) => {
+              const isActive = savedSearchMatchesState(saved, {
+                searchQuery,
+                categoryFilter,
+                cardFilter,
+                expenseScope,
+                advancedSearch,
+              });
+              const summary = savedSearchSummary(saved);
+              return (
+                <span key={saved.id} className={`saved-search-chip ${isActive ? "active" : ""}`}>
+                  <button
+                    type="button"
+                    className="saved-search-select"
+                    aria-pressed={isActive}
+                    title={summary}
+                    onClick={() => applySavedSearch(saved)}
+                  >
+                    {saved.name}
+                  </button>
+                  <button
+                    type="button"
+                    className="saved-search-delete"
+                    aria-label={`מחיקת חיפוש שמור ${saved.name}`}
+                    title={`מחיקת "${saved.name}"`}
+                    onClick={() => deleteSavedSearch(saved.id)}
+                  >
+                    ×
+                  </button>
+                </span>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {advancedSearchOpen && (
         <div
@@ -1751,6 +1922,36 @@ export function MonthlyView({
                       onChange={(event) => setAdvancedSearchDraft((current) => ({ ...current, maxAmount: event.target.value }))}
                     />
                   </label>
+                </div>
+              </fieldset>
+              <fieldset className="saved-search-modal-fieldset">
+                <legend>שמירת סינון לחזרה מהירה</legend>
+                <div className="saved-search-modal-row">
+                  <input
+                    type="text"
+                    maxLength={80}
+                    value={modalSaveSearchName}
+                    onChange={(event) => setModalSaveSearchName(event.target.value)}
+                    placeholder="שם לחיפוש (למשל: נסיעת עבודה)"
+                    aria-label="שם לחיפוש השמור"
+                  />
+                  <button
+                    type="button"
+                    className={`transaction-note-icon-btn save ${modalSaveSearchName.trim() ? "dirty" : ""}`}
+                    disabled={!modalSaveSearchName.trim()}
+                    aria-label="שמירת חיפוש"
+                    title="שמירת חיפוש והחלה"
+                    onClick={() => {
+                      const normalized = normalizeAdvancedSearch(advancedSearchDraft);
+                      if (saveFilterPreset(modalSaveSearchName, normalized)) {
+                        setAdvancedSearch(normalized);
+                        setModalSaveSearchName("");
+                        setAdvancedSearchOpen(false);
+                      }
+                    }}
+                  >
+                    <SaveNoteIcon />
+                  </button>
                 </div>
               </fieldset>
               <p className="advanced-search-hint">הסינון יחול יחד עם החיפוש החופשי ועל כל היסטוריית העסקאות הזמינה.</p>
@@ -2056,19 +2257,67 @@ export function MonthlyView({
             {expenseScope !== "all" && <span className="filter-tag"> · {expenseScopeLabel(expenseScope)}</span>}
           </h2>
           {(categoryFilter || cardFilter || hasAnySearch || expenseScope !== "all") && (
-            <button
-              className="table-toggle"
-              onClick={() => {
-                setCategoryFilter(null);
-                setCategoryViewMode("transactions");
-                setCardFilter("");
-                setSearchQuery("");
-                setAdvancedSearch(EMPTY_ADVANCED_SEARCH);
-                setExpenseScope("all");
-              }}
-            >
-              ניקוי סינון ✕
-            </button>
+            <div className="detail-header-actions">
+              {saveSearchOpen ? (
+                <form
+                  className="save-search-inline-form"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    if (saveFilterPreset(saveSearchName)) {
+                      setSaveSearchName("");
+                      setSaveSearchOpen(false);
+                    }
+                  }}
+                >
+                  <input
+                    type="text"
+                    maxLength={80}
+                    value={saveSearchName}
+                    onChange={(event) => setSaveSearchName(event.target.value)}
+                    placeholder="שם לחיפוש (למשל: נסיעת עבודה)"
+                    aria-label="שם לחיפוש לשמירה"
+                    autoFocus
+                  />
+                  <button
+                    type="submit"
+                    className={`transaction-note-icon-btn save ${saveSearchName.trim() ? "dirty" : ""}`}
+                    disabled={!saveSearchName.trim()}
+                    aria-label="שמירת חיפוש"
+                    title="שמירת חיפוש"
+                  >
+                    <SaveNoteIcon />
+                  </button>
+                  <button
+                    type="button"
+                    className="transaction-note-icon-btn"
+                    aria-label="ביטול שמירת חיפוש"
+                    title="ביטול"
+                    onClick={() => {
+                      setSaveSearchOpen(false);
+                      setSaveSearchName("");
+                    }}
+                  >
+                    ×
+                  </button>
+                </form>
+              ) : (
+                <button
+                  type="button"
+                  className="icon-button save-search-trigger"
+                  aria-label="שמירת חיפוש"
+                  title="שמירת חיפוש נוכחי"
+                  onClick={() => {
+                    setSaveSearchName("");
+                    setSaveSearchOpen(true);
+                  }}
+                >
+                  <BookmarkIcon />
+                </button>
+              )}
+              <button className="table-toggle" onClick={clearAllFilters}>
+                ניקוי סינון ✕
+              </button>
+            </div>
           )}
         </div>
         {categoryFilter && (

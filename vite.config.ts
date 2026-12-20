@@ -37,6 +37,7 @@ const PREFS_DEFAULT = {
   fixedExpenses: [],
   alertApprovals: {},
   transactionNotes: {},
+  savedSearches: [],
   highAmountThreshold: 5000,
   mediumHighlightThreshold: 400,
   highHighlightThreshold: 1000,

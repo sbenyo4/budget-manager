@@ -3070,6 +3070,139 @@ h1 {
   outline-offset: 2px;
 }
 
+.saved-searches-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: -6px;
+  margin-bottom: 12px;
+  font-size: 0.82rem;
+}
+
+.saved-searches-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text-secondary);
+  font-weight: 550;
+  white-space: nowrap;
+}
+
+.saved-search-icon {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.saved-searches-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.saved-search-chip {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-1);
+  overflow: hidden;
+  transition: border-color 120ms ease, background-color 120ms ease;
+}
+
+.saved-search-chip:hover {
+  border-color: var(--must);
+}
+
+.saved-search-chip.active {
+  border-color: var(--must);
+  background: var(--today-wash);
+}
+
+.saved-search-select {
+  border: 0;
+  background: transparent;
+  padding: 4px 10px 4px 6px;
+  color: var(--text-primary);
+  font: inherit;
+  font-weight: 550;
+  cursor: pointer;
+}
+
+.saved-search-chip.active .saved-search-select {
+  color: var(--must);
+}
+
+.saved-search-delete {
+  border: 0;
+  background: transparent;
+  padding: 4px 8px 4px 4px;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.95rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.saved-search-delete:hover {
+  color: var(--avoid);
+}
+
+.detail-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.save-search-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.save-search-inline-form {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.save-search-inline-form input {
+  height: 30px;
+  min-width: 190px;
+  padding: 0 9px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-1);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.82rem;
+}
+
+.save-search-inline-form input:focus {
+  outline: 2px solid var(--must);
+  outline-offset: 1px;
+  border-color: var(--must);
+}
+
+.saved-search-modal-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.saved-search-modal-row input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
 .debit-detail-row td {
   background: var(--control-wash);
   padding: 12px 16px;

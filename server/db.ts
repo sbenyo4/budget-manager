@@ -7,6 +7,21 @@ export interface AuthUser {
   picture: string;
 }
 
+export interface SavedSearch {
+  id: string;
+  name: string;
+  searchQuery?: string;
+  categoryFilter?: string | null;
+  cardFilter?: string;
+  expenseScope?: "all" | "fixed" | "variable";
+  dateMode?: "none" | "range" | "months";
+  dateFrom?: string;
+  dateTo?: string;
+  monthsBack?: string;
+  minAmount?: string;
+  maxAmount?: string;
+}
+
 export interface BudgetPreferences {
   sectionOverrides: Record<string, string>;
   installmentOverrides: Record<string, number>;
@@ -14,6 +29,7 @@ export interface BudgetPreferences {
   fixedExpenses: string[];
   alertApprovals: Record<string, number>;
   transactionNotes: Record<string, string>;
+  savedSearches: SavedSearch[];
   highAmountThreshold: number;
   mediumHighlightThreshold: number;
   highHighlightThreshold: number;
@@ -47,6 +63,7 @@ export const PREFS_DEFAULT: BudgetPreferences = {
   fixedExpenses: [],
   alertApprovals: {},
   transactionNotes: {},
+  savedSearches: [],
   highAmountThreshold: 5000,
   mediumHighlightThreshold: 400,
   highHighlightThreshold: 1000,

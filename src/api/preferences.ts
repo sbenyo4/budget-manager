@@ -8,6 +8,21 @@ export interface AuthUser {
   picture: string;
 }
 
+export interface SavedSearch {
+  id: string;
+  name: string;
+  searchQuery?: string;
+  categoryFilter?: string | null;
+  cardFilter?: string;
+  expenseScope?: "all" | "fixed" | "variable";
+  dateMode?: "none" | "range" | "months";
+  dateFrom?: string;
+  dateTo?: string;
+  monthsBack?: string;
+  minAmount?: string;
+  maxAmount?: string;
+}
+
 export interface BudgetPreferences {
   sectionOverrides: Record<string, string>;
   installmentOverrides: Record<string, number>;
@@ -15,6 +30,7 @@ export interface BudgetPreferences {
   fixedExpenses: string[];
   alertApprovals: Record<string, number>;
   transactionNotes: Record<string, string>;
+  savedSearches: SavedSearch[];
   highAmountThreshold: number;
   mediumHighlightThreshold: number;
   highHighlightThreshold: number;
@@ -62,6 +78,7 @@ export const emptyPreferences: BudgetPreferences = {
   fixedExpenses: [],
   alertApprovals: {},
   transactionNotes: {},
+  savedSearches: [],
   highAmountThreshold: 5000,
   mediumHighlightThreshold: 400,
   highHighlightThreshold: 1000,
@@ -120,6 +137,18 @@ function normalizeClientPreferences(value: Partial<BudgetPreferences>): BudgetPr
               .filter(([, note]) => note.length > 0)
           )
         : emptyPreferences.transactionNotes,
+    savedSearches: Array.isArray(value.savedSearches)
+      ? value.savedSearches.filter(
+          (item): item is SavedSearch =>
+            Boolean(item) &&
+            typeof item === "object" &&
+            !Array.isArray(item) &&
+            typeof item.id === "string" &&
+            item.id.trim().length > 0 &&
+            typeof item.name === "string" &&
+            item.name.trim().length > 0
+        )
+      : emptyPreferences.savedSearches,
     highCheckingBalanceThreshold:
       typeof value.highCheckingBalanceThreshold === "number" &&
       Number.isFinite(value.highCheckingBalanceThreshold) &&
@@ -304,6 +333,9 @@ export async function patchPreferences(preferences: Partial<BudgetPreferences>):
     if (!wereTransactionNotesPersisted(preferences.transactionNotes, saved.transactionNotes)) {
       throw new Error("ההערה לא נשמרה בשרת. יש לעדכן (לפרוס) את שירות ה-API ולנסות שוב.");
     }
+  }
+  if (preferences.savedSearches && !Array.isArray(saved.savedSearches)) {
+    throw new Error("החיפוש השמור לא נשמר בשרת. יש לעדכן (לפרוס) את שירות ה-API ולנסות שוב.");
   }
   lastKnownPreferences = normalizeClientPreferences({ ...lastKnownPreferences, ...saved, ...preferences });
   return lastKnownPreferences;

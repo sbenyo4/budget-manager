@@ -125,6 +125,46 @@ test("the client accepts transaction notes only when the server echoes them back
   assert.equal(wereTransactionNotesPersisted(requested, { "card:tx-1": "מלון Hilton Spark" }), true);
 });
 
+test("saved searches sanitize malformed entries and retain valid filter combinations", () => {
+  const normalized = normalizePreferences({
+    savedSearches: [
+      {
+        id: "work-trip",
+        name: "  נסיעת עבודה  ",
+        searchQuery: "מלון",
+        dateMode: "range",
+        dateFrom: "2026-10-01",
+        dateTo: "2026-10-15",
+        minAmount: "400",
+        cardFilter: "9699",
+        expenseScope: "variable",
+      },
+      {
+        id: "invalid-blank-name",
+        name: "   ",
+      },
+      {
+        id: "work-trip",
+        name: "duplicate id should be ignored",
+      },
+    ],
+  });
+
+  assert.deepEqual(normalized.savedSearches, [
+    {
+      id: "work-trip",
+      name: "נסיעת עבודה",
+      searchQuery: "מלון",
+      cardFilter: "9699",
+      expenseScope: "variable",
+      dateMode: "range",
+      dateFrom: "2026-10-01",
+      dateTo: "2026-10-15",
+      minAmount: "400",
+    },
+  ]);
+});
+
 test("the client accepts an alert approval only when the server echoes every saved baseline", () => {
   const requested = {
     "price:netflix": 65,

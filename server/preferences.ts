@@ -1,8 +1,9 @@
-import { PREFS_DEFAULT, type BudgetPreferences } from "./db.js";
+import { PREFS_DEFAULT, type BudgetPreferences, type SavedSearch } from "./db.js";
 
 const MAX_PREFERENCE_ITEMS = 5_000;
 const MAX_PREFERENCE_TEXT = 300;
 const MAX_NOTE_TEXT = 500;
+const MAX_SAVED_SEARCHES = 100;
 
 function validDate(value: unknown): string | null {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
@@ -42,6 +43,59 @@ function noteRecord(value: unknown): Record<string, string> {
     entries.push([key, trimmed]);
   }
   return Object.fromEntries(entries);
+}
+
+function numericString(value: unknown, maxLength = 20): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim().slice(0, maxLength);
+  if (!trimmed) return undefined;
+  const parsed = Number(trimmed);
+  return Number.isFinite(parsed) && parsed >= 0 ? trimmed : undefined;
+}
+
+function savedSearchArray(value: unknown): SavedSearch[] {
+  if (!Array.isArray(value)) return [];
+  const results: SavedSearch[] = [];
+  const seenIds = new Set<string>();
+  for (const item of value) {
+    if (results.length >= MAX_SAVED_SEARCHES) break;
+    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+    const record = item as Record<string, unknown>;
+    const id = typeof record.id === "string" ? record.id.trim().slice(0, 80) : "";
+    const name = typeof record.name === "string" ? record.name.trim().slice(0, 80) : "";
+    if (!id || !name || seenIds.has(id)) continue;
+    seenIds.add(id);
+
+    const searchQuery = typeof record.searchQuery === "string" ? record.searchQuery.trim().slice(0, 120) : "";
+    const categoryFilter =
+      typeof record.categoryFilter === "string" && record.categoryFilter.trim()
+        ? record.categoryFilter.trim().slice(0, MAX_PREFERENCE_TEXT)
+        : null;
+    const cardFilter = typeof record.cardFilter === "string" ? record.cardFilter.trim().slice(0, 20) : "";
+    const expenseScope =
+      record.expenseScope === "fixed" || record.expenseScope === "variable" ? record.expenseScope : "all";
+    const dateMode =
+      record.dateMode === "range" || record.dateMode === "months" ? record.dateMode : "none";
+    const dateFrom = dateMode === "range" ? validDate(record.dateFrom) ?? "" : "";
+    const dateTo = dateMode === "range" ? validDate(record.dateTo) ?? "" : "";
+    const monthsBack = dateMode === "months" ? numericString(record.monthsBack, 4) ?? "" : "";
+    const minAmount = numericString(record.minAmount) ?? "";
+    const maxAmount = numericString(record.maxAmount) ?? "";
+
+    const entry: SavedSearch = { id, name };
+    if (searchQuery) entry.searchQuery = searchQuery;
+    if (categoryFilter) entry.categoryFilter = categoryFilter;
+    if (cardFilter) entry.cardFilter = cardFilter;
+    if (expenseScope !== "all") entry.expenseScope = expenseScope;
+    if (dateMode !== "none") entry.dateMode = dateMode;
+    if (dateFrom) entry.dateFrom = dateFrom;
+    if (dateTo) entry.dateTo = dateTo;
+    if (monthsBack) entry.monthsBack = monthsBack;
+    if (minAmount) entry.minAmount = minAmount;
+    if (maxAmount) entry.maxAmount = maxAmount;
+    results.push(entry);
+  }
+  return results;
 }
 
 function installmentRecord(value: unknown): Record<string, number> {
@@ -102,6 +156,9 @@ export function normalizePreferencesPatch(body: Partial<BudgetPreferences>): Par
   }
   if (body.transactionNotes && typeof body.transactionNotes === "object" && !Array.isArray(body.transactionNotes)) {
     patch.transactionNotes = noteRecord(body.transactionNotes);
+  }
+  if (Array.isArray(body.savedSearches)) {
+    patch.savedSearches = savedSearchArray(body.savedSearches);
   }
   if (Number.isFinite(threshold) && threshold >= 0 && threshold <= 1_000_000_000) {
     patch.highAmountThreshold = threshold;

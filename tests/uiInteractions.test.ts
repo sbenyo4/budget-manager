@@ -304,3 +304,75 @@ test("transactionHighlightClass applies two-level expense highlights at 400 and 
   assert.equal(transactionHighlightClass({ ...base, amount: 1000 }, 400, 1000), "very-large-transaction");
   assert.equal(transactionHighlightClass({ ...base, amount: 2500, type: "income" }, 400, 1000), "positive-transaction");
 });
+
+test("a user can save, select, and delete saved searches across any filter combination", async () => {
+  const restoreDom = installDom();
+  const { cleanup, fireEvent, render } = await import("@testing-library/react");
+  const userEvent = (await import("@testing-library/user-event")).default;
+  const user = userEvent.setup({ document: globalThis.document });
+  const bankTx = (id: string, date: string, merchant: string, amount: number): Transaction => ({
+    id,
+    date,
+    merchant,
+    amount,
+    status: "BOOKED",
+    source: "bank",
+    type: "expense",
+    categoryMain: "LEISURE",
+    categorySub: "OTHER",
+  });
+  const transactions = [
+    bankTx("trip-hotel", "2026-07-10", "Hilton Spark", 520),
+    bankTx("trip-snack", "2026-07-12", "Corner Cafe", 25),
+    bankTx("sep-home", "2026-09-10", "Home Store", 520),
+  ];
+  const periods = [{ key: "sep", label: "ספטמבר", from: "2026-09-01", to: "2026-09-30", salaryBased: true }];
+
+  try {
+    let currentPreferences = { ...emptyPreferences };
+    const rerenderWith = (next: typeof emptyPreferences) => {
+      currentPreferences = next;
+      view.rerender(createElement(MonthlyView, {
+        transactions,
+        periods,
+        bankBalance: null,
+        preferences: currentPreferences,
+        onPreferencesChange: rerenderWith,
+      }));
+    };
+    const view = render(createElement(MonthlyView, {
+      transactions,
+      periods,
+      bankBalance: null,
+      preferences: currentPreferences,
+      onPreferencesChange: rerenderWith,
+    }));
+
+    await user.click(view.getByRole("button", { name: "סינון חיפוש מתקדם" }));
+    await user.click(view.getByRole("radio", { name: "טווח תאריכים" }));
+    fireEvent.change(view.getByLabelText("מתאריך"), { target: { value: "2026-07-01" } });
+    fireEvent.change(view.getByLabelText("עד תאריך"), { target: { value: "2026-07-31" } });
+    fireEvent.change(view.getByLabelText("סכום מינימלי"), { target: { value: "400" } });
+    await user.type(view.getByLabelText("שם לחיפוש השמור"), "נסיעת עבודה");
+    await user.click(view.getByRole("button", { name: "שמירת חיפוש" }));
+
+    assert.equal(currentPreferences.savedSearches.length, 1);
+    assert.equal(currentPreferences.savedSearches[0].name, "נסיעת עבודה");
+    assert.ok(view.getByText("Hilton Spark"));
+    assert.equal(view.queryByText("Corner Cafe"), null);
+    assert.equal(view.queryByText("Home Store"), null);
+
+    await user.click(view.getByRole("button", { name: /ניקוי סינון/ }));
+    assert.ok(view.getByText("Home Store"));
+
+    await user.click(view.getByRole("button", { name: "נסיעת עבודה" }));
+    assert.ok(view.getByText("Hilton Spark"));
+    assert.equal(view.queryByText("Home Store"), null);
+
+    await user.click(view.getByRole("button", { name: "מחיקת חיפוש שמור נסיעת עבודה" }));
+    assert.equal(currentPreferences.savedSearches.length, 0);
+  } finally {
+    cleanup();
+    restoreDom();
+  }
+});
