@@ -2751,7 +2751,7 @@ h1 {
 }
 
 .expandable-row:focus-visible td {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--must);
   outline-offset: -2px;
 }
 
@@ -2792,8 +2792,8 @@ h1 {
 
 .transaction-details-toggle:hover,
 .transaction-details-toggle[aria-expanded="true"] {
-  color: var(--accent);
-  border-color: var(--accent);
+  color: var(--must);
+  border-color: var(--must);
   background: var(--control-wash);
 }
 
@@ -2857,7 +2857,7 @@ h1 {
 }
 
 .transaction-details-toggle:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--must);
   outline-offset: 2px;
 }
 
@@ -2947,8 +2947,8 @@ h1 {
 }
 
 .transaction-details-actions a:hover {
-  color: var(--accent);
-  border-color: var(--accent);
+  color: var(--must);
+  border-color: var(--must);
 }
 
 .transaction-details-attribution {
@@ -2965,7 +2965,7 @@ h1 {
   padding: 0;
   border: 0;
   background: none;
-  color: var(--accent);
+  color: var(--must);
   font: inherit;
   text-decoration: underline;
   cursor: pointer;

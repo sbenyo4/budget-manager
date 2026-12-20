@@ -1,4 +1,4 @@
-import { Component, useCallback, useEffect, useMemo, useRef, useState, useTransition, type FormEvent, type ReactNode } from "react";
+import { Component, Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, useTransition, type FormEvent, type ReactNode } from "react";
 import { fetchBudgetData } from "./api/openFinance";
 import { createPreferencePatchQueue, type PreferencePatchQueue } from "./api/preferencePatchQueue";
 import {
@@ -24,10 +24,11 @@ import { buildPeriods, tagSalaries } from "./logic/periods";
 import { applyCategoryOverrides } from "./logic/categoryOverrides";
 import type { CheckingBalance, Transaction } from "./types";
 import { MonthlyView } from "./components/MonthlyView";
-import { TrendsView } from "./components/TrendsView";
-import { AIAnalysisView } from "./components/AIAnalysisView";
-import { AlertsView } from "./components/AlertsView";
 import { PerformanceProfiler } from "./components/PerformanceProfiler";
+
+const TrendsView = lazy(() => import("./components/TrendsView").then((m) => ({ default: m.TrendsView })));
+const AlertsView = lazy(() => import("./components/AlertsView").then((m) => ({ default: m.AlertsView })));
+const AIAnalysisView = lazy(() => import("./components/AIAnalysisView").then((m) => ({ default: m.AIAnalysisView })));
 import { useAutoLogout } from "./hooks/useAutoLogout";
 import { markPerformanceInteraction } from "./logic/performanceMetrics";
 import { futureDataEndIso } from "./logic/dateRange";
@@ -838,27 +839,31 @@ function BudgetApp() {
         </PerformanceProfiler>
       )}
 
-      {!loading && !error && !serviceSettingsRequired && view === "trends" && (
-        <TrendsView
-          transactions={displayTransactions}
-          periods={periods}
-          bankBalance={bankBalance}
-          preferences={preferences}
-          onPreferencesChange={updatePreferences}
-          onAlertApprove={handleAlertApprove}
-        />
-      )}
+      {!loading && !error && !serviceSettingsRequired && view !== "monthly" && (
+        <Suspense fallback={<p className="loading">טוען תצוגה…</p>}>
+          {view === "trends" && (
+            <TrendsView
+              transactions={displayTransactions}
+              periods={periods}
+              bankBalance={bankBalance}
+              preferences={preferences}
+              onPreferencesChange={updatePreferences}
+              onAlertApprove={handleAlertApprove}
+            />
+          )}
 
-      {!loading && !error && !serviceSettingsRequired && view === "alerts" && (
-        <AlertsView alerts={activeAlerts} onApprove={handleAlertApprove} />
-      )}
+          {view === "alerts" && (
+            <AlertsView alerts={activeAlerts} onApprove={handleAlertApprove} />
+          )}
 
-      {!loading && !error && !serviceSettingsRequired && view === "ai" && (
-        <AIAnalysisView
-          transactions={displayTransactions}
-          periods={periods}
-          preferences={preferences}
-        />
+          {view === "ai" && (
+            <AIAnalysisView
+              transactions={displayTransactions}
+              periods={periods}
+              preferences={preferences}
+            />
+          )}
+        </Suspense>
       )}
     </div>
   );

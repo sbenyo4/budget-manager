@@ -26,9 +26,10 @@ function googleKeysMaxAge(cacheControl: string | null): number {
   return Math.max(60, Math.min(seconds, 86_400)) * 1000;
 }
 
-async function getGoogleSigningKeys(): Promise<GoogleJwk[]> {
+async function getGoogleSigningKeys(forceRefresh = false): Promise<GoogleJwk[]> {
   const now = Date.now();
-  if (cachedGoogleKeys && cachedGoogleKeys.expiresAt > now) return cachedGoogleKeys.keys;
+  if (!forceRefresh && cachedGoogleKeys && cachedGoogleKeys.expiresAt > now) return cachedGoogleKeys.keys;
+  if (forceRefresh) cachedGoogleKeys = null;
   if (!googleKeysRequest) {
     googleKeysRequest = (async () => {
       const certsRes = await fetchWithTimeout("https://www.googleapis.com/oauth2/v3/certs");
@@ -86,8 +87,12 @@ export async function verifyGoogleCredential(credential: string, clientId: strin
   const payload = base64UrlJson<GooglePayload>(encodedPayload);
   if (header.alg !== "RS256" || !header.kid) throw new Error("Unsupported Google credential");
 
-  const keys = await getGoogleSigningKeys();
-  const jwk = keys.find((key) => key.kid === header.kid);
+  let keys = await getGoogleSigningKeys();
+  let jwk = keys.find((key) => key.kid === header.kid);
+  if (!jwk) {
+    keys = await getGoogleSigningKeys(true);
+    jwk = keys.find((key) => key.kid === header.kid);
+  }
   if (!jwk) throw new Error("Google signing key not found");
 
   const ok = verifySignature(

@@ -337,6 +337,14 @@ export async function patchPreferences(preferences: Partial<BudgetPreferences>):
   if (preferences.savedSearches && !Array.isArray(saved.savedSearches)) {
     throw new Error("החיפוש השמור לא נשמר בשרת. יש לעדכן (לפרוס) את שירות ה-API ולנסות שוב.");
   }
+  if (
+    (preferences.mediumHighlightThreshold !== undefined &&
+      saved.mediumHighlightThreshold !== preferences.mediumHighlightThreshold) ||
+    (preferences.highHighlightThreshold !== undefined &&
+      saved.highHighlightThreshold !== preferences.highHighlightThreshold)
+  ) {
+    throw new Error("רמות ההדגשה לא נשמרו בשרת. יש לעדכן (לפרוס) את שירות ה-API ולנסות שוב.");
+  }
   lastKnownPreferences = normalizeClientPreferences({ ...lastKnownPreferences, ...saved, ...preferences });
   return lastKnownPreferences;
 }

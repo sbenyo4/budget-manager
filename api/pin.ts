@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import type { ApiRequest, ApiResponse } from "../server/http.js";
 import { readJson, sendJson } from "../server/http.js";
-import { currentSessionToken, currentUser, tokenHash } from "../server/auth.js";
+import { currentSessionToken, currentUnlockedUser, currentUser, tokenHash } from "../server/auth.js";
 import {
   getPinAttemptState,
   getPinCredential,
@@ -38,6 +38,11 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
     }
 
     if (req.method === "PUT") {
+      const existingPin = await getPinCredential(user.id);
+      if (existingPin && !(await currentUnlockedUser(req))) {
+        sendJson(res, 401, { error: "PIN_REQUIRED" });
+        return;
+      }
       const body = await readJson<{ pin?: string }>(req);
       const pin = normalizePin(body.pin);
       if (pin.length !== 4) {

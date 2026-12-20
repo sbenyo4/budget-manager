@@ -705,6 +705,10 @@ function preferencesAuth(env: Record<string, string>): Plugin {
         return;
       }
       if (req.method === "PUT") {
+        if (getPinCredential.get(user.id) && !currentUnlockedUser(req)) {
+          sendJson(res, 401, { error: "PIN_REQUIRED" });
+          return;
+        }
         readBody(req)
           .then((raw) => {
             const pin = normalizePin(JSON.parse(raw).pin);
