@@ -1,4 +1,4 @@
-import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import type { CheckingBalance, Transaction } from "../types";
 import type { Period } from "../logic/periods";
@@ -23,7 +23,29 @@ import { Donut, type DonutSlice } from "./Donut";
 import { formatILS, formatILSWhole, formatSignedILS, todayIso } from "./format";
 import { PowerIcon } from "./PowerIcon";
 import { transactionHighlightClass } from "./transactionHighlight";
-import { fetchMerchantDetails, type MerchantDetails } from "../api/merchantDetails";
+import { fetchMerchantDetails } from "../api/merchantDetails";
+import {
+  BookmarkIcon,
+  hasContactMethod,
+  NoteIcon,
+  SaveNoteIcon,
+  TransactionDetailsPanel,
+  type MerchantLookupState,
+} from "./TransactionDetailsPanel";
+import {
+  amountDistribution,
+  CategoryExpenseStatistics,
+  weeklyExpenseBuckets,
+} from "./CategoryExpenseStatistics";
+import { MonthlyCategoryPicker } from "./MonthlyCategoryPicker";
+import {
+  AdvancedSearchModal,
+  EMPTY_ADVANCED_SEARCH,
+  normalizeAdvancedSearch,
+  type AdvancedSearchDateMode,
+  type AdvancedSearchFilters,
+} from "./AdvancedSearchModal";
+export type { AdvancedSearchDateMode, AdvancedSearchFilters };
 import {
   isBookedBankMovement,
   pendingBalanceAdjustment,
@@ -41,242 +63,6 @@ function OneTimeIcon() {
       <path d="M12 13v4" />
       <path d="M10.5 14.5 12 13l1.5 1.5" />
     </svg>
-  );
-}
-
-function safeWebsiteHref(value: string | undefined): string | undefined {
-  if (!value) return undefined;
-  try {
-    const cleaned = value.trim().replace(/^\/+((?:https?):\/\/)/i, "$1");
-    const url = new URL(/^https?:\/\//i.test(cleaned) ? cleaned : `https://${cleaned}`);
-    return url.protocol === "http:" || url.protocol === "https:" ? url.toString() : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-function phoneHref(value: string | undefined): string | undefined {
-  if (!value) return undefined;
-  const normalized = value.trim().replace(/(?!^\+)\D/g, "");
-  return normalized.replace(/\D/g, "").length >= 7 ? `tel:${normalized}` : undefined;
-}
-
-function emailHref(value: string | undefined): string | undefined {
-  if (!value || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) return undefined;
-  return `mailto:${value}`;
-}
-
-function transactionStatusLabel(status: string | undefined): string {
-  if (status === "BOOKED") return "סופית";
-  if (status === "PENDING") return "טרם סופית";
-  return status || "לא נמסר";
-}
-
-interface MerchantLookupState {
-  loading: boolean;
-  details?: MerchantDetails | null;
-  error?: string;
-}
-
-function hasContactMethod(details: Transaction["merchantDetails"]): boolean {
-  return Boolean(details?.phone || details?.email || details?.supportUrl);
-}
-
-function isUnchargedCardFee(transaction: Transaction): boolean {
-  return Boolean(transaction.notCharged && transaction.categorySub === "CARD_FEES");
-}
-
-function NoteIcon() {
-  return (
-    <svg className="transaction-note-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-      <path d="M5 4h14a1 1 0 0 1 1 1v10.5L15.5 20H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Z" />
-      <path d="M15 20v-4.5a.5.5 0 0 1 .5-.5H20" />
-      <path d="M8 9h8" />
-      <path d="M8 13h5" />
-    </svg>
-  );
-}
-
-function SaveNoteIcon() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-      <path d="M5 12.5 9.5 17 19 7.5" />
-    </svg>
-  );
-}
-
-function BookmarkIcon() {
-  return (
-    <svg className="saved-search-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-      <path d="M6 4h12a1 1 0 0 1 1 1v15l-7-4.5L5 20V5a1 1 0 0 1 1-1Z" />
-    </svg>
-  );
-}
-
-function DeleteNoteIcon() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-      <path d="M4 7h16" />
-      <path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
-      <path d="M6 7l1 12a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-12" />
-      <path d="M10 11v5" />
-      <path d="M14 11v5" />
-    </svg>
-  );
-}
-
-function TransactionDetailsPanel({
-  transaction,
-  lookup,
-  onLookup,
-  note,
-  onSaveNote,
-}: {
-  transaction: Transaction;
-  lookup?: MerchantLookupState;
-  onLookup: () => void;
-  note?: string;
-  onSaveNote: (note: string) => void;
-}) {
-  // Look the merchant up as soon as the panel opens, so contact details are simply
-  // there — the same way the card issuer's own transaction page shows them.
-  const lookupRef = useRef(onLookup);
-  lookupRef.current = onLookup;
-  useEffect(() => {
-    lookupRef.current();
-  }, [transaction.id]);
-
-  const savedNote = (note ?? "").trim();
-  const [noteDraft, setNoteDraft] = useState(savedNote);
-  useEffect(() => {
-    setNoteDraft(savedNote);
-  }, [savedNote, transaction.id]);
-  const trimmedDraft = noteDraft.trim();
-  const isNoteDirty = trimmedDraft !== savedNote;
-
-  const contact = lookup?.details
-    ? { ...lookup.details, ...transaction.merchantDetails, source: lookup.details.source }
-    : transaction.merchantDetails;
-  const website = safeWebsiteHref(contact?.website);
-  const supportUrl = safeWebsiteHref(contact?.supportUrl);
-  const sourceUrl = safeWebsiteHref(contact?.sourceUrl);
-  const phone = phoneHref(contact?.phone);
-  const email = emailHref(contact?.email);
-  const mapsUrl = safeWebsiteHref(contact?.mapsUrl)
-    ?? (contact?.address ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(contact.address)}` : undefined);
-  const transactionDate = new Date(`${transaction.date}T00:00:00`).toLocaleDateString("he-IL");
-  const billingDate = transaction.billingDate
-    ? new Date(`${transaction.billingDate}T00:00:00`).toLocaleDateString("he-IL")
-    : null;
-  const installment = installmentText(transaction);
-  const unchargedCardFee = isUnchargedCardFee(transaction);
-
-  return (
-    <div className="transaction-details-panel">
-      <div className="transaction-details-section">
-        <strong className="transaction-details-title">{unchargedCardFee ? "פרטי מנפיק הכרטיס" : "פרטי בית העסק"}</strong>
-        <dl className="transaction-details-list">
-          <div><dt>שם</dt><dd>{transaction.merchant}</dd></div>
-          {contact?.displayName && contact.displayName !== transaction.merchant && <div><dt>שם מזוהה</dt><dd>{contact.displayName}</dd></div>}
-          {contact?.address && <div><dt>כתובת</dt><dd>{contact.address}</dd></div>}
-          {contact?.phone && <div><dt>טלפון</dt><dd>{contact.phone}</dd></div>}
-          {contact?.email && <div><dt>דוא״ל</dt><dd>{contact.email}</dd></div>}
-          {website && <div><dt>אתר</dt><dd>{website}</dd></div>}
-        </dl>
-        {lookup?.loading && <p className="transaction-details-empty" role="status">מחפש פרטי התקשרות לבית העסק…</p>}
-        {lookup?.error && (
-          <p className="transaction-details-empty">
-            לא ניתן היה להשלים כרגע את חיפוש פרטי ההתקשרות.{" "}
-            <button type="button" className="merchant-lookup-retry" onClick={onLookup}>נסה שוב</button>
-          </p>
-        )}
-        {lookup && !lookup.loading && !lookup.error && !hasContactMethod(contact) && (
-          <p className="transaction-details-empty">לא נמצאו פרטי התקשרות מאומתים לבית העסק.</p>
-        )}
-        <div className="transaction-details-actions" aria-label="פעולות ליצירת קשר עם בית העסק">
-          {phone && <a href={phone}>חיוג</a>}
-          {email && <a href={email}>שליחת דוא״ל</a>}
-          {supportUrl && <a href={supportUrl} target="_blank" rel="noreferrer">פתיחת עמוד תמיכה</a>}
-          {website && <a href={website} target="_blank" rel="noreferrer">פתיחת האתר</a>}
-          {mapsUrl && <a href={mapsUrl} target="_blank" rel="noreferrer">ניווט במפות</a>}
-        </div>
-        {contact?.source === "openstreetmap" && (
-          <p className="transaction-details-attribution">
-            מידע עסקי: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">© OpenStreetMap contributors</a>
-          </p>
-        )}
-        {contact?.source === "google_places" && <p className="transaction-details-attribution">מידע עסקי: Google Places</p>}
-        {contact?.source === "anthropic_web_search" && (
-          <p className="transaction-details-attribution">
-            מידע שאותר ברשת{sourceUrl ? <>: <a href={sourceUrl} target="_blank" rel="noreferrer">מקור לפרטי ההתקשרות</a></> : ""}
-          </p>
-        )}
-      </div>
-      <div className="transaction-details-section">
-        <strong className="transaction-details-title">פרטי העסקה</strong>
-        <dl className="transaction-details-list compact">
-          <div><dt>תאריך עסקה</dt><dd>{transactionDate}</dd></div>
-          {billingDate && <div><dt>מועד חיוב</dt><dd>{billingDate}</dd></div>}
-          <div><dt>מקור</dt><dd>{transaction.source === "card" ? "כרטיס אשראי" : "חשבון בנק"}</dd></div>
-          {transaction.cardProvider && <div><dt>ספק</dt><dd>{transaction.cardProvider}</dd></div>}
-          {transaction.cardLast4 && <div><dt>כרטיס</dt><dd>מסתיים ב־{transaction.cardLast4}</dd></div>}
-          <div><dt>סטטוס</dt><dd>{transactionStatusLabel(transaction.status)}</dd></div>
-          {transaction.notCharged && <div><dt>חיוב בפועל</dt><dd>לא חויב</dd></div>}
-          {transaction.notCharged && transaction.originalAmount !== undefined && <div><dt>סכום מקורי</dt><dd>{formatILS(transaction.originalAmount)} — ניתן פטור / החיוב אופס</dd></div>}
-          {transaction.providerReference && <div><dt>מזהה עסקה אצל הספק</dt><dd>{transaction.providerReference}</dd></div>}
-          {installment && <div><dt>תשלומים</dt><dd>{installment}</dd></div>}
-          <div><dt>קטגוריה</dt><dd>{categoryLabel(transaction.categoryMain)}{displaySubLabel(transaction.categorySub) ? ` · ${displaySubLabel(transaction.categorySub)}` : ""}</dd></div>
-        </dl>
-      </div>
-      <div className="transaction-details-section transaction-note-section">
-        <form
-          className="transaction-note-form"
-          onClick={(event) => event.stopPropagation()}
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (isNoteDirty) onSaveNote(trimmedDraft);
-          }}
-        >
-          <label className="transaction-note-label" htmlFor={`tx-note-${transaction.id}`}>
-            <NoteIcon />
-            <span>הערה אישית לעסקה</span>
-          </label>
-          <input
-            id={`tx-note-${transaction.id}`}
-            type="text"
-            className="transaction-note-input"
-            maxLength={500}
-            value={noteDraft}
-            onChange={(event) => setNoteDraft(event.target.value)}
-            placeholder="הוסף הערה לזכירה (מה נרכש, מי בית העסק או סימון למעקב)..."
-          />
-          <div className="transaction-note-actions">
-            <button
-              type="submit"
-              className={`transaction-note-icon-btn save ${isNoteDirty ? "dirty" : ""}`}
-              disabled={!isNoteDirty}
-              aria-label="שמירת הערה"
-              title="שמירת הערה (Enter)"
-            >
-              <SaveNoteIcon />
-            </button>
-            <button
-              type="button"
-              className="transaction-note-icon-btn delete"
-              disabled={!savedNote && !noteDraft}
-              aria-label="מחיקת הערה"
-              title="מחיקת הערה"
-              onClick={() => {
-                setNoteDraft("");
-                if (savedNote) onSaveNote("");
-              }}
-            >
-              <DeleteNoteIcon />
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
   );
 }
 
@@ -338,25 +124,6 @@ const MAX_INFERRED_BILLING_DAYS = 45;
 const PENDING_IDENTITY_VERSION = 1;
 type ExpenseScope = "all" | "fixed" | "variable";
 type CategoryViewMode = "transactions" | "summary" | "statistics";
-export type AdvancedSearchDateMode = "none" | "range" | "months";
-
-export interface AdvancedSearchFilters {
-  dateMode: AdvancedSearchDateMode;
-  dateFrom: string;
-  dateTo: string;
-  monthsBack: string;
-  minAmount: string;
-  maxAmount: string;
-}
-
-const EMPTY_ADVANCED_SEARCH: AdvancedSearchFilters = {
-  dateMode: "none",
-  dateFrom: "",
-  dateTo: "",
-  monthsBack: "",
-  minAmount: "",
-  maxAmount: "",
-};
 
 interface CategoryExpenseGroup {
   key: string;
@@ -367,20 +134,6 @@ interface CategoryExpenseGroup {
   firstDate: string;
   lastDate: string;
   recurring: boolean;
-}
-
-interface WeeklyExpenseBucket {
-  key: string;
-  label: string;
-  total: number;
-  count: number;
-}
-
-interface AmountDistributionBin {
-  key: string;
-  label: string;
-  total: number;
-  count: number;
 }
 
 function expenseScopeLabel(expenseScope: ExpenseScope): string {
@@ -406,12 +159,6 @@ function formatShortDate(value: string): string {
 
 function formatMonthLabel(value: string): string {
   return new Date(`${value}-01T00:00:00`).toLocaleDateString("he-IL", { month: "long", year: "numeric" });
-}
-
-function addIsoDays(value: string, days: number): string {
-  const date = new Date(`${value}T00:00:00Z`);
-  date.setUTCDate(date.getUTCDate() + days);
-  return date.toISOString().slice(0, 10);
 }
 
 function subtractIsoMonths(value: string, months: number): string {
@@ -451,24 +198,6 @@ export function transactionMatchesAdvancedSearch(
   if (filters.minAmount !== "" && Number.isFinite(minAmount) && amount < minAmount) return false;
   if (filters.maxAmount !== "" && Number.isFinite(maxAmount) && amount > maxAmount) return false;
   return true;
-}
-
-function normalizeAdvancedSearch(filters: AdvancedSearchFilters): AdvancedSearchFilters {
-  const normalized = {
-    ...filters,
-    dateFrom: filters.dateFrom.trim(),
-    dateTo: filters.dateTo.trim(),
-    monthsBack: filters.monthsBack.trim(),
-    minAmount: filters.minAmount.trim(),
-    maxAmount: filters.maxAmount.trim(),
-  };
-  const min = Number(normalized.minAmount);
-  const max = Number(normalized.maxAmount);
-  if (normalized.minAmount !== "" && normalized.maxAmount !== "" && min > max) {
-    normalized.minAmount = String(max);
-    normalized.maxAmount = String(min);
-  }
-  return normalized;
 }
 
 function advancedSearchLabel(filters: AdvancedSearchFilters): string {
@@ -537,57 +266,6 @@ function savedSearchMatchesState(
     savedAdvanced.minAmount === state.advancedSearch.minAmount &&
     savedAdvanced.maxAmount === state.advancedSearch.maxAmount
   );
-}
-
-function weeklyExpenseBuckets(expenses: Transaction[], throughDate: string): WeeklyExpenseBucket[] {
-  if (expenses.length === 0) return [];
-
-  const dates = expenses.map((tx) => tx.date).sort();
-  const firstDate = dates[0];
-  const lastDate = throughDate > dates[dates.length - 1] ? throughDate : dates[dates.length - 1];
-  const buckets: WeeklyExpenseBucket[] = [];
-  for (let weekStart = firstDate; weekStart <= lastDate; weekStart = addIsoDays(weekStart, 7)) {
-    const weekEnd = addIsoDays(weekStart, 6);
-    const visibleTo = weekEnd > lastDate ? lastDate : weekEnd;
-    buckets.push({
-      key: weekStart,
-      label: `${formatShortDate(weekStart)}–${formatShortDate(visibleTo)}`,
-      total: 0,
-      count: 0,
-    });
-  }
-
-  const firstTimestamp = Date.parse(`${firstDate}T00:00:00Z`);
-  for (const tx of expenses) {
-    const transactionTimestamp = Date.parse(`${tx.date}T00:00:00Z`);
-    const bucketIndex = Math.floor((transactionTimestamp - firstTimestamp) / (7 * 24 * 60 * 60 * 1000));
-    const bucket = buckets[bucketIndex];
-    if (!bucket) continue;
-    bucket.total += tx.amount;
-    bucket.count += 1;
-  }
-
-  return buckets;
-}
-
-const AMOUNT_DISTRIBUTION_RANGES = [
-  { key: "under-50", label: "עד 50 ₪", min: 0, max: 50 },
-  { key: "50-100", label: "50–100 ₪", min: 50, max: 100 },
-  { key: "100-250", label: "100–250 ₪", min: 100, max: 250 },
-  { key: "250-500", label: "250–500 ₪", min: 250, max: 500 },
-  { key: "500-1000", label: "500–1,000 ₪", min: 500, max: 1000 },
-  { key: "over-1000", label: "מעל 1,000 ₪", min: 1000, max: Number.POSITIVE_INFINITY },
-] as const;
-
-function amountDistribution(expenses: Transaction[]): AmountDistributionBin[] {
-  const bins = AMOUNT_DISTRIBUTION_RANGES.map(({ key, label }) => ({ key, label, total: 0, count: 0 }));
-  for (const tx of expenses) {
-    const index = AMOUNT_DISTRIBUTION_RANGES.findIndex((range) => tx.amount >= range.min && tx.amount < range.max);
-    if (index < 0) continue;
-    bins[index].total += tx.amount;
-    bins[index].count += 1;
-  }
-  return bins;
 }
 
 function inferredBillingDates(transactions: Transaction[]): Map<string, string> {
@@ -1823,237 +1501,34 @@ export function MonthlyView({
       )}
 
       {advancedSearchOpen && (
-        <div
-          className="modal-backdrop"
-          role="presentation"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) setAdvancedSearchOpen(false);
+        <AdvancedSearchModal
+          draft={advancedSearchDraft}
+          setDraft={setAdvancedSearchDraft}
+          saveName={modalSaveSearchName}
+          setSaveName={setModalSaveSearchName}
+          savedSearches={savedSearches}
+          isSavedSearchActive={(saved) =>
+            savedSearchMatchesState(saved, {
+              searchQuery,
+              categoryFilter,
+              cardFilter,
+              expenseScope,
+              advancedSearch,
+            })
+          }
+          savedSearchSummary={savedSearchSummary}
+          onApplySavedSearch={applySavedSearch}
+          onDeleteSavedSearch={deleteSavedSearch}
+          onSaveAndApply={(name, normalized) => {
+            if (saveFilterPreset(name, normalized)) {
+              setAdvancedSearch(normalized);
+              setModalSaveSearchName("");
+              setAdvancedSearchOpen(false);
+            }
           }}
-        >
-          <section
-            className="settings-modal advanced-search-modal"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="advanced-search-title"
-          >
-            <div className="settings-header">
-              <h2 id="advanced-search-title">סינון חיפוש</h2>
-              <button
-                type="button"
-                className="icon-button"
-                aria-label="סגירת חלון הסינון"
-                onClick={() => setAdvancedSearchOpen(false)}
-              >
-                ×
-              </button>
-            </div>
-            <form
-              className="settings-form advanced-search-form"
-              onSubmit={(event) => {
-                event.preventDefault();
-                setAdvancedSearch(normalizeAdvancedSearch(advancedSearchDraft));
-                setAdvancedSearchOpen(false);
-              }}
-            >
-              {savedSearches.length > 0 && (
-                <fieldset className="saved-searches-modal-list-fieldset">
-                  <legend>חיפושים שמורים</legend>
-                  <ul className="saved-searches-modal-list" aria-label="רשימת חיפושים שמורים">
-                    {savedSearches.map((saved) => {
-                      const isActive = savedSearchMatchesState(saved, {
-                        searchQuery,
-                        categoryFilter,
-                        cardFilter,
-                        expenseScope,
-                        advancedSearch,
-                      });
-                      const summary = savedSearchSummary(saved);
-                      return (
-                        <li key={saved.id} className={`saved-searches-modal-item ${isActive ? "active" : ""}`}>
-                          <button
-                            type="button"
-                            className="saved-searches-modal-apply"
-                            onClick={() => {
-                              applySavedSearch(saved);
-                              setAdvancedSearchOpen(false);
-                            }}
-                          >
-                            <strong>{saved.name}</strong>
-                            {summary !== saved.name && <span>{summary}</span>}
-                          </button>
-                          <button
-                            type="button"
-                            className="transaction-note-icon-btn delete"
-                            aria-label={`מחיקת ${saved.name} מהרשימה`}
-                            title={`מחיקת "${saved.name}"`}
-                            onClick={() => deleteSavedSearch(saved.id)}
-                          >
-                            <DeleteNoteIcon />
-                          </button>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </fieldset>
-              )}
-              <fieldset>
-                <legend>תאריך עסקה</legend>
-                <div className="advanced-search-date-modes" role="radiogroup" aria-label="אופן סינון תאריך">
-                  <label>
-                    <input
-                      type="radio"
-                      name="advanced-date-mode"
-                      value="none"
-                      checked={advancedSearchDraft.dateMode === "none"}
-                      onChange={() => setAdvancedSearchDraft((current) => ({ ...current, dateMode: "none" }))}
-                    />
-                    ללא סינון
-                  </label>
-                  <label>
-                    <input
-                      type="radio"
-                      name="advanced-date-mode"
-                      value="range"
-                      checked={advancedSearchDraft.dateMode === "range"}
-                      onChange={() => setAdvancedSearchDraft((current) => ({ ...current, dateMode: "range" }))}
-                    />
-                    טווח תאריכים
-                  </label>
-                  <label>
-                    <input
-                      type="radio"
-                      name="advanced-date-mode"
-                      value="months"
-                      checked={advancedSearchDraft.dateMode === "months"}
-                      onChange={() => setAdvancedSearchDraft((current) => ({ ...current, dateMode: "months" }))}
-                    />
-                    חודשים אחורה
-                  </label>
-                </div>
-                {advancedSearchDraft.dateMode === "range" && (
-                  <div className="advanced-search-fields two-columns">
-                    <label>
-                      מתאריך
-                      <input
-                        type="date"
-                        value={advancedSearchDraft.dateFrom}
-                        onChange={(event) => {
-                          const nextFrom = event.target.value;
-                          setAdvancedSearchDraft((current) => ({
-                            ...current,
-                            dateFrom: nextFrom,
-                            dateTo:
-                              nextFrom &&
-                              (!current.dateTo || current.dateTo < nextFrom || current.dateTo === current.dateFrom)
-                                ? nextFrom
-                                : current.dateTo,
-                          }));
-                        }}
-                      />
-                    </label>
-                    <label>
-                      עד תאריך
-                      <input
-                        type="date"
-                        value={advancedSearchDraft.dateTo}
-                        min={advancedSearchDraft.dateFrom || undefined}
-                        onChange={(event) => setAdvancedSearchDraft((current) => ({ ...current, dateTo: event.target.value }))}
-                      />
-                    </label>
-                  </div>
-                )}
-                {advancedSearchDraft.dateMode === "months" && (
-                  <label>
-                    מספר חודשים אחורה
-                    <input
-                      type="number"
-                      inputMode="numeric"
-                      min="1"
-                      max="120"
-                      step="1"
-                      value={advancedSearchDraft.monthsBack}
-                      placeholder="לדוגמה: 3"
-                      onChange={(event) => setAdvancedSearchDraft((current) => ({ ...current, monthsBack: event.target.value }))}
-                    />
-                  </label>
-                )}
-              </fieldset>
-              <fieldset>
-                <legend>טווח סכום</legend>
-                <div className="advanced-search-fields two-columns">
-                  <label>
-                    סכום מינימלי
-                    <input
-                      type="number"
-                      inputMode="decimal"
-                      min="0"
-                      step="0.01"
-                      value={advancedSearchDraft.minAmount}
-                      placeholder="0"
-                      onChange={(event) => setAdvancedSearchDraft((current) => ({ ...current, minAmount: event.target.value }))}
-                    />
-                  </label>
-                  <label>
-                    סכום מקסימלי
-                    <input
-                      type="number"
-                      inputMode="decimal"
-                      min="0"
-                      step="0.01"
-                      value={advancedSearchDraft.maxAmount}
-                      placeholder="ללא הגבלה"
-                      onChange={(event) => setAdvancedSearchDraft((current) => ({ ...current, maxAmount: event.target.value }))}
-                    />
-                  </label>
-                </div>
-              </fieldset>
-              <fieldset className="saved-search-modal-fieldset">
-                <legend>שמירת סינון לחזרה מהירה</legend>
-                <div className="saved-search-modal-row">
-                  <input
-                    type="text"
-                    maxLength={80}
-                    value={modalSaveSearchName}
-                    onChange={(event) => setModalSaveSearchName(event.target.value)}
-                    placeholder="שם לחיפוש (למשל: נסיעת עבודה)"
-                    aria-label="שם לחיפוש השמור"
-                  />
-                  <button
-                    type="button"
-                    className={`transaction-note-icon-btn save ${modalSaveSearchName.trim() ? "dirty" : ""}`}
-                    disabled={!modalSaveSearchName.trim()}
-                    aria-label="שמירת חיפוש"
-                    title="שמירת חיפוש והחלה"
-                    onClick={() => {
-                      const normalized = normalizeAdvancedSearch(advancedSearchDraft);
-                      if (saveFilterPreset(modalSaveSearchName, normalized)) {
-                        setAdvancedSearch(normalized);
-                        setModalSaveSearchName("");
-                        setAdvancedSearchOpen(false);
-                      }
-                    }}
-                  >
-                    <SaveNoteIcon />
-                  </button>
-                </div>
-              </fieldset>
-              <p className="advanced-search-hint">הסינון יחול יחד עם החיפוש החופשי ועל כל היסטוריית העסקאות הזמינה.</p>
-              <div className="settings-actions advanced-search-actions">
-                <button
-                  type="button"
-                  className="table-toggle"
-                  onClick={() => setAdvancedSearchDraft({ ...EMPTY_ADVANCED_SEARCH })}
-                >
-                  ניקוי
-                </button>
-                <button type="button" className="table-toggle" onClick={() => setAdvancedSearchOpen(false)}>
-                  ביטול
-                </button>
-                <button type="submit" className="table-toggle primary-action">החלת סינון</button>
-              </div>
-            </form>
-          </section>
-        </div>
+          onApply={setAdvancedSearch}
+          onClose={() => setAdvancedSearchOpen(false)}
+        />
       )}
 
       {categoryFilter && (
@@ -2909,220 +2384,3 @@ export function MonthlyView({
     </div>
   );
 }
-
-function CategoryExpenseStatistics({
-  weeklyBuckets,
-  distribution,
-  expenses,
-  color,
-  throughDate,
-}: {
-  weeklyBuckets: WeeklyExpenseBucket[];
-  distribution: AmountDistributionBin[];
-  expenses: Transaction[];
-  color: string;
-  throughDate: string;
-}) {
-  if (expenses.length === 0) {
-    return (
-      <div className="category-charts empty-row" role="tabpanel">
-        אין הוצאות תואמות להצגה בסטטיסטיקות
-      </div>
-    );
-  }
-
-  const total = expenses.reduce((sum, tx) => sum + tx.amount, 0);
-  const sortedAmounts = expenses.map((tx) => tx.amount).sort((a, b) => a - b);
-  const middle = Math.floor(sortedAmounts.length / 2);
-  const median = sortedAmounts.length % 2
-    ? sortedAmounts[middle]
-    : (sortedAmounts[middle - 1] + sortedAmounts[middle]) / 2;
-  const averageTransaction = total / expenses.length;
-  const firstExpenseDate = expenses.reduce((earliest, tx) => tx.date < earliest ? tx.date : earliest, expenses[0].date);
-  const lastAnalysisDate = throughDate > firstExpenseDate ? throughDate : firstExpenseDate;
-  const analysisDays = Math.max(
-    Math.floor((Date.parse(`${lastAnalysisDate}T00:00:00Z`) - Date.parse(`${firstExpenseDate}T00:00:00Z`)) / 86_400_000) + 1,
-    1
-  );
-  const averageDay = total / analysisDays;
-  const averageWeek = averageDay * 7;
-  const averageWeeklyCount = (expenses.length / analysisDays) * 7;
-  const maxWeeklyTotal = Math.max(...weeklyBuckets.map((bucket) => bucket.total), 1);
-  const maxWeeklyCount = Math.max(...weeklyBuckets.map((bucket) => bucket.count), 1);
-  const maxBinCount = Math.max(...distribution.map((bin) => bin.count), 1);
-
-  return (
-    <div className="category-charts" role="tabpanel" aria-label="סטטיסטיקות של הוצאות הקטגוריה">
-      <section className="category-statistics-summary" aria-label="ממוצעי הוצאה">
-        <div className="category-statistic-card">
-          <span>ממוצע הוצאה ליום</span>
-          <strong>{formatILS(averageDay)}</strong>
-          <small>לפי {analysisDays} ימים מההוצאה הראשונה</small>
-        </div>
-        <div className="category-statistic-card">
-          <span>ממוצע הוצאה לשבוע</span>
-          <strong>{formatILS(averageWeek)}</strong>
-          <small>קצב שבועי מנורמל ל־7 ימים</small>
-        </div>
-      </section>
-      <section className="category-chart-section">
-        <div className="category-chart-heading">
-          <h3>הוצאות לפי שבוע</h3>
-          <span>ממוצע שבועי {formatILSWhole(averageWeek)}</span>
-        </div>
-        <div
-          className="weekly-expense-chart"
-          role="img"
-          aria-label={`הוצאות שבועיות, ממוצע ${formatILSWhole(averageWeek)}`}
-          style={{ gridTemplateColumns: `repeat(${weeklyBuckets.length}, minmax(0, 1fr))` }}
-        >
-          {weeklyBuckets.map((bucket) => {
-            const height = bucket.total > 0 ? Math.max((bucket.total / maxWeeklyTotal) * 100, 3) : 0;
-            return (
-              <div
-                key={bucket.key}
-                className="weekly-expense-column"
-                aria-label={`${bucket.label}: ${formatILS(bucket.total)}, ${bucket.count} עסקאות`}
-              >
-                <strong>{formatILSWhole(bucket.total)}</strong>
-                <div className="weekly-expense-track" aria-hidden>
-                  <span style={{ height: `${height}%`, backgroundColor: color }} />
-                </div>
-                <span className="weekly-expense-label">{bucket.label}</span>
-                <span className="weekly-expense-count">{bucket.count} עסקאות</span>
-              </div>
-            );
-          })}
-        </div>
-      </section>
-
-      <section className="category-chart-section">
-        <div className="category-chart-heading">
-          <h3>כמות הוצאות לפי שבוע</h3>
-          <span>ממוצע {averageWeeklyCount.toFixed(1)} עסקאות בשבוע</span>
-        </div>
-        <div
-          className="weekly-expense-chart weekly-count-chart"
-          role="img"
-          aria-label={`כמות עסקאות לפי שבוע, ממוצע ${averageWeeklyCount.toFixed(1)}`}
-          style={{ gridTemplateColumns: `repeat(${weeklyBuckets.length}, minmax(0, 1fr))` }}
-        >
-          {weeklyBuckets.map((bucket) => {
-            const height = bucket.count > 0 ? Math.max((bucket.count / maxWeeklyCount) * 100, 3) : 0;
-            return (
-              <div
-                key={bucket.key}
-                className="weekly-expense-column"
-                aria-label={`${bucket.label}: ${bucket.count} עסקאות בסך ${formatILS(bucket.total)}`}
-              >
-                <strong>{bucket.count}</strong>
-                <div className="weekly-expense-track" aria-hidden>
-                  <span style={{ height: `${height}%`, backgroundColor: color }} />
-                </div>
-                <span className="weekly-expense-label">{bucket.label}</span>
-                <span className="weekly-expense-count">{formatILSWhole(bucket.total)}</span>
-              </div>
-            );
-          })}
-        </div>
-      </section>
-
-      <section className="category-chart-section amount-distribution-section">
-        <div className="category-chart-heading">
-          <h3>התפלגות סכומי העסקאות</h3>
-          <span>חציון {formatILSWhole(median)} · ממוצע {formatILSWhole(averageTransaction)}</span>
-        </div>
-        <div
-          className="amount-distribution-chart"
-          role="img"
-          aria-label={`התפלגות של ${expenses.length} עסקאות, חציון ${formatILSWhole(median)}`}
-        >
-          {distribution.map((bin) => (
-            <div key={bin.key} className="amount-distribution-row">
-              <span className="amount-distribution-label">{bin.label}</span>
-              <span className="amount-distribution-track" aria-hidden>
-                <span style={{ width: `${(bin.count / maxBinCount) * 100}%`, backgroundColor: color }} />
-              </span>
-              <span className="amount-distribution-count">
-                {bin.count} · {Math.round((bin.count / expenses.length) * 100)}%
-              </span>
-              <strong>{formatILSWhole(bin.total)}</strong>
-            </div>
-          ))}
-        </div>
-      </section>
-    </div>
-  );
-}
-
-const MonthlyCategoryPicker = memo(function MonthlyCategoryPicker({
-  transaction,
-  value,
-  options,
-  onChange,
-}: {
-  transaction: Transaction;
-  value: string;
-  options: Array<{ value: string; label: string }>;
-  onChange: (transaction: Transaction, category: string) => void;
-}) {
-  const [draft, setDraft] = useState("");
-  const [isCreating, setIsCreating] = useState(false);
-  const [optimisticValue, setOptimisticValue] = useState(value);
-  useEffect(() => setOptimisticValue(value), [value]);
-  const isKnown = !optimisticValue || options.some((option) => option.value === optimisticValue);
-
-  return (
-    <span
-      className="monthly-category-picker"
-      onMouseDown={(event) => event.stopPropagation()}
-      onClick={(event) => event.stopPropagation()}
-      onKeyDown={(event) => event.stopPropagation()}
-    >
-      <select
-        value={isCreating || !isKnown ? "__new" : optimisticValue}
-        onChange={(event) => {
-          const next = event.target.value;
-          if (next === "__new") {
-            setDraft("");
-            setIsCreating(true);
-            return;
-          }
-          setOptimisticValue(next);
-          setIsCreating(false);
-          onChange(transaction, next);
-        }}
-        aria-label="בחירת קטגוריה לעסקה"
-      >
-        {options.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
-        ))}
-        <option value="__new">קטגוריה חדשה...</option>
-      </select>
-      {(isCreating || !isKnown) && (
-        <input
-          value={draft}
-          onChange={(event) => setDraft(event.target.value)}
-          onBlur={() => {
-            if (draft.trim()) {
-              setOptimisticValue(draft.trim());
-              onChange(transaction, draft);
-              setIsCreating(false);
-            }
-          }}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" && draft.trim()) {
-              setOptimisticValue(draft.trim());
-              onChange(transaction, draft);
-              setIsCreating(false);
-            }
-          }}
-          placeholder="שם קטגוריה"
-          aria-label="שם קטגוריה חדשה"
-        />
-      )}
-    </span>
-  );
-});
