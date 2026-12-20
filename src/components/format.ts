@@ -5,6 +5,14 @@ const ilsFormatter = new Intl.NumberFormat("he-IL", {
   maximumFractionDigits: 2,
 });
 
+const signedIlsFormatter = new Intl.NumberFormat("he-IL", {
+  style: "currency",
+  currency: "ILS",
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+  signDisplay: "always",
+});
+
 const wholeIlsFormatter = new Intl.NumberFormat("he-IL", {
   style: "currency",
   currency: "ILS",
@@ -13,6 +21,11 @@ const wholeIlsFormatter = new Intl.NumberFormat("he-IL", {
 
 export function formatILS(amount: number): string {
   return ilsFormatter.format(amount);
+}
+
+export function formatSignedILS(amount: number, type?: "income" | "expense"): string {
+  const signed = type === "income" ? Math.abs(amount) : type === "expense" ? -Math.abs(amount) : amount;
+  return signedIlsFormatter.format(signed);
 }
 
 export function formatILSWhole(amount: number): string {

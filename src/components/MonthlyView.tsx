@@ -2,7 +2,7 @@ import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } fro
 import type { ReactNode } from "react";
 import type { CheckingBalance, Transaction } from "../types";
 import type { Period } from "../logic/periods";
-import { cardDebitCutoffsWithFallback, isCardDebit, isCardTransactionCharged, isConsumption } from "../logic/flows";
+import { cardDebitCutoffsWithFallback, isCardDebit, isCardTransactionCharged, isConsumption, isSavings } from "../logic/flows";
 import { fixedExpenseKey, fixedExpenseKeysFor } from "../logic/expenseScope";
 import {
   partitionOpenCardTransactions,
@@ -20,7 +20,7 @@ import {
   overrideKey,
 } from "../logic/categoryOverrides";
 import { Donut, type DonutSlice } from "./Donut";
-import { formatILS, formatILSWhole, todayIso } from "./format";
+import { formatILS, formatILSWhole, formatSignedILS, todayIso } from "./format";
 import { PowerIcon } from "./PowerIcon";
 import { transactionHighlightClass } from "./transactionHighlight";
 import { fetchMerchantDetails, type MerchantDetails } from "../api/merchantDetails";
@@ -1058,6 +1058,11 @@ export function MonthlyView({
   // Account state: what actually moved through the bank account
   const bankIncome = useMemo(() => sum(flowTxs.filter((t) => t.type === "income")), [flowTxs]);
   const bankExpense = useMemo(() => sum(flowTxs.filter((t) => t.type !== "income")), [flowTxs]);
+  const bankSecuritiesExpense = useMemo(
+    () => sum(flowTxs.filter((t) => t.type !== "income" && isSavings(t))),
+    [flowTxs]
+  );
+  const bankExpenseWithoutSecurities = bankExpense - bankSecuritiesExpense;
   const net = bankIncome - bankExpense;
   const balanceReconciliation = useMemo(
     () => bankBalance ? reconcileBookedPeriod(bankBalance, categorizedTransactions, periodFrom, periodTo) : null,
@@ -1695,6 +1700,43 @@ export function MonthlyView({
             </option>
           ))}
         </select>
+        {savedSearches.length > 0 && (
+          <>
+            <label htmlFor="saved-search-select">שמורים:</label>
+            <select
+              id="saved-search-select"
+              className="saved-search-select-control"
+              aria-label="בחירת חיפוש שמור"
+              value={
+                savedSearches.find((saved) =>
+                  savedSearchMatchesState(saved, {
+                    searchQuery,
+                    categoryFilter,
+                    cardFilter,
+                    expenseScope,
+                    advancedSearch,
+                  })
+                )?.id ?? ""
+              }
+              onChange={(event) => {
+                const selectedId = event.target.value;
+                if (!selectedId) {
+                  clearAllFilters();
+                  return;
+                }
+                const found = savedSearches.find((saved) => saved.id === selectedId);
+                if (found) applySavedSearch(found);
+              }}
+            >
+              <option value="">בחירת חיפוש שמור...</option>
+              {savedSearches.map((saved) => (
+                <option key={saved.id} value={saved.id}>
+                  {saved.name}
+                </option>
+              ))}
+            </select>
+          </>
+        )}
         <span className="search-control">
           <label htmlFor="monthly-search">חיפוש:</label>
           <input
@@ -1813,6 +1855,47 @@ export function MonthlyView({
                 setAdvancedSearchOpen(false);
               }}
             >
+              {savedSearches.length > 0 && (
+                <fieldset className="saved-searches-modal-list-fieldset">
+                  <legend>חיפושים שמורים</legend>
+                  <ul className="saved-searches-modal-list" aria-label="רשימת חיפושים שמורים">
+                    {savedSearches.map((saved) => {
+                      const isActive = savedSearchMatchesState(saved, {
+                        searchQuery,
+                        categoryFilter,
+                        cardFilter,
+                        expenseScope,
+                        advancedSearch,
+                      });
+                      const summary = savedSearchSummary(saved);
+                      return (
+                        <li key={saved.id} className={`saved-searches-modal-item ${isActive ? "active" : ""}`}>
+                          <button
+                            type="button"
+                            className="saved-searches-modal-apply"
+                            onClick={() => {
+                              applySavedSearch(saved);
+                              setAdvancedSearchOpen(false);
+                            }}
+                          >
+                            <strong>{saved.name}</strong>
+                            {summary !== saved.name && <span>{summary}</span>}
+                          </button>
+                          <button
+                            type="button"
+                            className="transaction-note-icon-btn delete"
+                            aria-label={`מחיקת ${saved.name} מהרשימה`}
+                            title={`מחיקת "${saved.name}"`}
+                            onClick={() => deleteSavedSearch(saved.id)}
+                          >
+                            <DeleteNoteIcon />
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </fieldset>
+              )}
               <fieldset>
                 <legend>תאריך עסקה</legend>
                 <div className="advanced-search-date-modes" role="radiogroup" aria-label="אופן סינון תאריך">
@@ -2010,7 +2093,14 @@ export function MonthlyView({
         <div className="stat-tile">
           <span className="stat-label">{cardFilter ? "הוצאות בכרטיס" : "יצא מהחשבון"}</span>
           <span className="stat-value">{formatILSWhole(bankExpense)}</span>
-          <span className="stat-hint">{cardFilter ? "כל עסקאות הכרטיס בתקופה" : "כולל חיובי אשראי, ני״ע והעברות"}</span>
+          {cardFilter ? (
+            <span className="stat-hint">כל עסקאות הכרטיס בתקופה</span>
+          ) : (
+            <>
+              <span className="stat-hint">ללא ני״ע: {formatILSWhole(bankExpenseWithoutSecurities)}</span>
+              <span className="stat-hint">ני״ע: {formatILSWhole(bankSecuritiesExpense)}</span>
+            </>
+          )}
         </div>
         <div className="stat-tile highlight">
           <span className="stat-label">{cardFilter ? "נטו בכרטיס" : "תזרים בתקופה"}</span>
@@ -2165,7 +2255,7 @@ export function MonthlyView({
                           <strong className="pending-card-amount">
                             {hasPendingMonthlyInstallmentAmount(tx, manualInstallmentTotal)
                               ? `סה״כ עסקה ${formatILS(tx.originalAmount ?? tx.amount)}`
-                              : `${tx.type === "income" ? "+" : "−"}${formatILS(manualInstallmentAmount ?? tx.amount)}`}
+                              : formatSignedILS(manualInstallmentAmount ?? tx.amount, tx.type === "income" ? "income" : "expense")}
                           </strong>
                         </li>
                       );
@@ -2212,7 +2302,7 @@ export function MonthlyView({
                             {highlightSearchText(categoryLabel(categoryMain), visibleSearchQuery)}
                           </span>
                           <strong className="pending-card-amount">
-                            {tx.type === "income" ? "+" : "−"}{formatILS(manualInstallmentAmount ?? tx.amount)}
+                            {formatSignedILS(manualInstallmentAmount ?? tx.amount, tx.type === "income" ? "income" : "expense")}
                           </strong>
                         </li>
                       );
@@ -2639,7 +2729,10 @@ export function MonthlyView({
                         <strong>לא חויב</strong>
                         {displayTx.originalAmount !== undefined && <small>עמלה מקורית {formatILS(displayTx.originalAmount)}</small>}
                       </span>
-                    ) : <>{displayTx.type === "income" ? "+" : "−"}{highlightSearchText(formatILS(displayTx.amount), visibleSearchQuery)}</>}
+                    ) : highlightSearchText(
+                      formatSignedILS(displayTx.amount, displayTx.type === "income" ? "income" : "expense"),
+                      visibleSearchQuery
+                    )}
                   </td>
                 </tr>
                 {canExpandTransactionDetails && isTransactionDetailsExpanded && (

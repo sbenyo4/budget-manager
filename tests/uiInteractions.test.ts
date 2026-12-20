@@ -376,3 +376,53 @@ test("a user can save, select, and delete saved searches across any filter combi
     restoreDom();
   }
 });
+
+test("the bank outflow tile breaks down total outflow into non-securities and securities", async () => {
+  const restoreDom = installDom();
+  const { cleanup, render } = await import("@testing-library/react");
+  const transactions: Transaction[] = [
+    {
+      id: "rent",
+      date: "2026-09-05",
+      merchant: "Rent",
+      amount: 5000,
+      status: "BOOKED",
+      source: "bank",
+      type: "expense",
+      categoryMain: "HOUSING",
+      categorySub: "RENT",
+    },
+    {
+      id: "etf-buy",
+      date: "2026-09-10",
+      merchant: "S&P 500 ETF",
+      amount: 3000,
+      status: "BOOKED",
+      source: "bank",
+      type: "expense",
+      categoryMain: "TRADING",
+      categorySub: "SECURITIES",
+    },
+  ];
+  const periods = [{ key: "sep", label: "ספטמבר", from: "2026-09-01", to: "2026-09-30", salaryBased: true }];
+
+  try {
+    const view = render(createElement(MonthlyView, {
+      transactions,
+      periods,
+      bankBalance: null,
+      preferences: emptyPreferences,
+      onPreferencesChange: () => undefined,
+    }));
+
+    const outflowTile = view.getByText("יצא מהחשבון").closest(".stat-tile");
+    assert.ok(outflowTile);
+    const text = outflowTile.textContent ?? "";
+    assert.match(text, /8,000/);
+    assert.match(text, /ללא ני״ע:.*5,000/);
+    assert.match(text, /ני״ע:.*3,000/);
+  } finally {
+    cleanup();
+    restoreDom();
+  }
+});

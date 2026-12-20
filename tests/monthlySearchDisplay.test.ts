@@ -12,6 +12,7 @@ import {
   transactionMatchesAdvancedSearch,
   transactionForDisplayedDebitDetails,
 } from "../src/components/MonthlyView";
+import { formatSignedILS } from "../src/components/format";
 import type { Transaction } from "../src/types";
 
 const monthlyViewSource = readFileSync(new URL("../src/components/MonthlyView.tsx", import.meta.url), "utf8");
@@ -51,7 +52,12 @@ test("a single matched card transaction supplies every displayed row value", () 
   assert.match(monthlyViewSource, /new Date\(`\$\{displayTx\.date\}T00:00:00`\)/);
   assert.match(monthlyViewSource, /transactionHighlightClass\(displayTx, mediumHighlightThreshold, highHighlightThreshold\)/);
   assert.match(monthlyViewSource, /className=\{`num \$\{displayTx\.type === "income"/);
-  assert.match(monthlyViewSource, /formatILS\(displayTx\.amount\)/);
+  assert.match(monthlyViewSource, /formatSignedILS\(displayTx\.amount,/);
+});
+
+test("formatSignedILS places the sign on the left of the number before the currency symbol", () => {
+  assert.equal(formatSignedILS(506.54, "expense"), "\u200f\u200e-506.54\u00a0\u200f₪");
+  assert.equal(formatSignedILS(506.54, "income"), "\u200f\u200e+506.54\u00a0\u200f₪");
 });
 
 test("free search matches future charges by their visible transaction fields", () => {
