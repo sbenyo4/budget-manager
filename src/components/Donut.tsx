@@ -50,7 +50,8 @@ interface Props {
   onCategorizeDetail?: (detailKey: string, category: string) => void;
   onToggleOneTimeDetail?: (detailKey: string) => void;
   onToggleFixedDetail?: (detailKey: string) => void;
-  highAmountThreshold?: number;
+  mediumHighlightThreshold?: number;
+  highHighlightThreshold?: number;
 }
 
 const CX = 110;
@@ -90,7 +91,8 @@ export function Donut({
   onCategorizeDetail,
   onToggleOneTimeDetail,
   onToggleFixedDetail,
-  highAmountThreshold = 5000,
+  mediumHighlightThreshold = 400,
+  highHighlightThreshold = 1000,
 }: Props) {
   const rawTotal = slices.reduce((sum, s) => sum + s.value, 0);
   const activeSlices = slices.filter((s) => !excludedKeys?.has(s.key));
@@ -205,7 +207,8 @@ export function Donut({
                                     detail={child}
                                     isOpen={expandedDetailKeys.has(child.key)}
                                     onToggle={() => toggleDetail(child.key)}
-                                    highAmountThreshold={highAmountThreshold}
+                                    mediumHighlightThreshold={mediumHighlightThreshold}
+                                    highHighlightThreshold={highHighlightThreshold}
                                   />
                                   <DetailActions
                                     detail={child}
@@ -225,7 +228,8 @@ export function Donut({
                               detail={d}
                               isOpen={expandedDetailKeys.has(d.key)}
                               onToggle={() => toggleDetail(d.key)}
-                              highAmountThreshold={highAmountThreshold}
+                              mediumHighlightThreshold={mediumHighlightThreshold}
+                              highHighlightThreshold={highHighlightThreshold}
                             />
                             {d.key !== "__other" && !d.key.startsWith("section:") && (
                               <DetailActions
@@ -256,12 +260,14 @@ function DetailSummary({
   detail,
   isOpen,
   onToggle,
-  highAmountThreshold,
+  mediumHighlightThreshold,
+  highHighlightThreshold,
 }: {
   detail: DonutSliceDetail;
   isOpen: boolean;
   onToggle: () => void;
-  highAmountThreshold: number;
+  mediumHighlightThreshold: number;
+  highHighlightThreshold: number;
 }) {
   const canOpen = Boolean(detail.transactions?.length);
 
@@ -280,7 +286,7 @@ function DetailSummary({
       {canOpen && isOpen && (
         <ul className="legend-transaction-list">
           {detail.transactions?.map((tx) => (
-            <li key={tx.id} className={`legend-transaction-row ${transactionHighlightClass(tx, highAmountThreshold)}`}>
+            <li key={tx.id} className={`legend-transaction-row ${transactionHighlightClass(tx, mediumHighlightThreshold, highHighlightThreshold)}`}>
               <span className="legend-transaction-date">
                 {new Date(`${tx.date}T00:00:00`).toLocaleDateString("he-IL", {
                   day: "numeric",

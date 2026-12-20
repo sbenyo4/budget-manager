@@ -86,14 +86,49 @@ function isUnchargedCardFee(transaction: Transaction): boolean {
   return Boolean(transaction.notCharged && transaction.categorySub === "CARD_FEES");
 }
 
+function NoteIcon() {
+  return (
+    <svg className="transaction-note-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="M5 4h14a1 1 0 0 1 1 1v10.5L15.5 20H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Z" />
+      <path d="M15 20v-4.5a.5.5 0 0 1 .5-.5H20" />
+      <path d="M8 9h8" />
+      <path d="M8 13h5" />
+    </svg>
+  );
+}
+
+function SaveNoteIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="M5 12.5 9.5 17 19 7.5" />
+    </svg>
+  );
+}
+
+function DeleteNoteIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="M4 7h16" />
+      <path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+      <path d="M6 7l1 12a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-12" />
+      <path d="M10 11v5" />
+      <path d="M14 11v5" />
+    </svg>
+  );
+}
+
 function TransactionDetailsPanel({
   transaction,
   lookup,
   onLookup,
+  note,
+  onSaveNote,
 }: {
   transaction: Transaction;
   lookup?: MerchantLookupState;
   onLookup: () => void;
+  note?: string;
+  onSaveNote: (note: string) => void;
 }) {
   // Look the merchant up as soon as the panel opens, so contact details are simply
   // there — the same way the card issuer's own transaction page shows them.
@@ -102,6 +137,14 @@ function TransactionDetailsPanel({
   useEffect(() => {
     lookupRef.current();
   }, [transaction.id]);
+
+  const savedNote = (note ?? "").trim();
+  const [noteDraft, setNoteDraft] = useState(savedNote);
+  useEffect(() => {
+    setNoteDraft(savedNote);
+  }, [savedNote, transaction.id]);
+  const trimmedDraft = noteDraft.trim();
+  const isNoteDirty = trimmedDraft !== savedNote;
 
   const contact = lookup?.details
     ? { ...lookup.details, ...transaction.merchantDetails, source: lookup.details.source }
@@ -176,6 +219,54 @@ function TransactionDetailsPanel({
           {installment && <div><dt>תשלומים</dt><dd>{installment}</dd></div>}
           <div><dt>קטגוריה</dt><dd>{categoryLabel(transaction.categoryMain)}{displaySubLabel(transaction.categorySub) ? ` · ${displaySubLabel(transaction.categorySub)}` : ""}</dd></div>
         </dl>
+      </div>
+      <div className="transaction-details-section transaction-note-section">
+        <form
+          className="transaction-note-form"
+          onClick={(event) => event.stopPropagation()}
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (isNoteDirty) onSaveNote(trimmedDraft);
+          }}
+        >
+          <label className="transaction-note-label" htmlFor={`tx-note-${transaction.id}`}>
+            <NoteIcon />
+            <span>הערה אישית לעסקה</span>
+          </label>
+          <input
+            id={`tx-note-${transaction.id}`}
+            type="text"
+            className="transaction-note-input"
+            maxLength={500}
+            value={noteDraft}
+            onChange={(event) => setNoteDraft(event.target.value)}
+            placeholder="הוסף הערה לזכירה (מה נרכש, מי בית העסק או סימון למעקב)..."
+          />
+          <div className="transaction-note-actions">
+            <button
+              type="submit"
+              className={`transaction-note-icon-btn save ${isNoteDirty ? "dirty" : ""}`}
+              disabled={!isNoteDirty}
+              aria-label="שמירת הערה"
+              title="שמירת הערה (Enter)"
+            >
+              <SaveNoteIcon />
+            </button>
+            <button
+              type="button"
+              className="transaction-note-icon-btn delete"
+              disabled={!savedNote && !noteDraft}
+              aria-label="מחיקת הערה"
+              title="מחיקת הערה"
+              onClick={() => {
+                setNoteDraft("");
+                if (savedNote) onSaveNote("");
+              }}
+            >
+              <DeleteNoteIcon />
+            </button>
+          </div>
+        </form>
       </div>
     </div>
   );
@@ -512,7 +603,7 @@ function highlightSearchText(value: string | number, query: string): ReactNode {
   );
 }
 
-function searchValuesFor(tx: Transaction, categoryMain = tx.categoryMain): string[] {
+function searchValuesFor(tx: Transaction, categoryMain = tx.categoryMain, note?: string): string[] {
   const date = new Date(`${tx.date}T00:00:00`).toLocaleDateString("he-IL", {
     day: "numeric",
     month: "numeric",
@@ -524,6 +615,7 @@ function searchValuesFor(tx: Transaction, categoryMain = tx.categoryMain): strin
     tx.date,
     date,
     tx.merchant,
+    note ?? "",
     mainLabel,
     subLabel,
     ...subscriptionSearchAliases(mainLabel),
@@ -534,7 +626,12 @@ function searchValuesFor(tx: Transaction, categoryMain = tx.categoryMain): strin
   ];
 }
 
-function detailSearchValuesFor(tx: Transaction, categoryMain = tx.categoryMain, includeCategory = false): string[] {
+function detailSearchValuesFor(
+  tx: Transaction,
+  categoryMain = tx.categoryMain,
+  includeCategory = false,
+  note?: string
+): string[] {
   const date = new Date(`${tx.date}T00:00:00`).toLocaleDateString("he-IL", {
     day: "numeric",
     month: "numeric",
@@ -546,6 +643,7 @@ function detailSearchValuesFor(tx: Transaction, categoryMain = tx.categoryMain, 
     tx.date,
     date,
     tx.merchant,
+    note ?? "",
     ...(includeCategory
       ? [
           mainLabel,
@@ -564,15 +662,16 @@ function valuesMatchSearch(values: string[], query: string): boolean {
   return normalizeSearchText(values.join(" ")).includes(query);
 }
 
-function txSelfMatchesSearch(tx: Transaction, query: string, categoryMain = tx.categoryMain): boolean {
+function txSelfMatchesSearch(tx: Transaction, query: string, categoryMain = tx.categoryMain, note?: string): boolean {
   if (!query) return true;
-  return valuesMatchSearch(searchValuesFor(tx, categoryMain), query);
+  return valuesMatchSearch(searchValuesFor(tx, categoryMain, note), query);
 }
 
 export function pendingTransactionMatchesSearch(
   tx: Transaction,
   query: string,
-  categoryMain = tx.categoryMain
+  categoryMain = tx.categoryMain,
+  note?: string
 ): boolean {
   if (!query) return true;
   const billingDate = tx.billingDate
@@ -583,7 +682,7 @@ export function pendingTransactionMatchesSearch(
       })
     : "";
   return (
-    txSelfMatchesSearch(tx, query, categoryMain) ||
+    txSelfMatchesSearch(tx, query, categoryMain, note) ||
     valuesMatchSearch([
       tx.cardLast4 ? `כרטיס ${tx.cardLast4}` : "",
       tx.billingDate ?? "",
@@ -596,17 +695,23 @@ function shouldSearchDetailCategory(query: string): boolean {
   return query.length >= 4 || subscriptionSearchAliases(query).length > 0;
 }
 
-function detailSelfMatchesSearch(tx: Transaction, query: string, categoryMain = tx.categoryMain): boolean {
+function detailSelfMatchesSearch(
+  tx: Transaction,
+  query: string,
+  categoryMain = tx.categoryMain,
+  note?: string
+): boolean {
   if (!query) return true;
-  return valuesMatchSearch(detailSearchValuesFor(tx, categoryMain, shouldSearchDetailCategory(query)), query);
+  return valuesMatchSearch(detailSearchValuesFor(tx, categoryMain, shouldSearchDetailCategory(query), note), query);
 }
 
 function detailMatchesSearch(
   details: Transaction[],
   query: string,
-  categoryFor: (tx: Transaction) => string = (tx) => tx.categoryMain
+  categoryFor: (tx: Transaction) => string = (tx) => tx.categoryMain,
+  noteFor: (tx: Transaction) => string | undefined = () => undefined
 ): boolean {
-  return Boolean(query) && details.some((detail) => detailSelfMatchesSearch(detail, query, categoryFor(detail)));
+  return Boolean(query) && details.some((detail) => detailSelfMatchesSearch(detail, query, categoryFor(detail), noteFor(detail)));
 }
 
 function isInteractiveTarget(target: EventTarget | null): boolean {
@@ -801,9 +906,11 @@ export function MonthlyView({
   const advancedFilterLabel = advancedSearchLabel(advancedSearch);
   const sectionOverrides = preferences.sectionOverrides;
   const installmentOverrides = preferences.installmentOverrides;
+  const transactionNotes = preferences.transactionNotes ?? {};
   const oneTimeExpenses = useMemo(() => new Set(preferences.oneTimeExpenses), [preferences.oneTimeExpenses]);
   const fixedExpenses = useMemo(() => new Set(preferences.fixedExpenses), [preferences.fixedExpenses]);
-  const highAmountThreshold = preferences.highAmountThreshold;
+  const mediumHighlightThreshold = preferences.mediumHighlightThreshold;
+  const highHighlightThreshold = preferences.highHighlightThreshold;
   const categorizedTransactions = transactions;
   const fallbackDebitDetails = useMemo(() => fallbackCardDebitDetails(categorizedTransactions), [categorizedTransactions]);
   const effectiveCategoryMain = useCallback(
@@ -1023,7 +1130,7 @@ export function MonthlyView({
     return groupsForMonth
       .map((group) => {
         const transactions = group.transactions.filter((tx) =>
-          pendingTransactionMatchesSearch(tx, normalizedSearchQuery, effectiveCategoryMain(tx)) &&
+          pendingTransactionMatchesSearch(tx, normalizedSearchQuery, effectiveCategoryMain(tx), transactionNotes[tx.id]) &&
           transactionMatchesAdvancedSearch(tx, advancedSearch)
         );
         let total = 0;
@@ -1056,6 +1163,7 @@ export function MonthlyView({
     pendingDetailsOpen,
     pendingGroups,
     pendingMonthFilter,
+    transactionNotes,
   ]);
   const providerPendingGroups = useMemo(() => {
     const groups = new Map<string, Transaction[]>();
@@ -1076,12 +1184,12 @@ export function MonthlyView({
       .map((group) => ({
         ...group,
         transactions: group.transactions.filter((tx) =>
-          pendingTransactionMatchesSearch(tx, normalizedSearchQuery, effectiveCategoryMain(tx)) &&
+          pendingTransactionMatchesSearch(tx, normalizedSearchQuery, effectiveCategoryMain(tx), transactionNotes[tx.id]) &&
           transactionMatchesAdvancedSearch(tx, advancedSearch)
         ),
       }))
       .filter((group) => group.transactions.length > 0);
-  }, [advancedSearch, effectiveCategoryMain, hasAnySearch, normalizedSearchQuery, pendingDetailsOpen, providerPendingGroups]);
+  }, [advancedSearch, effectiveCategoryMain, hasAnySearch, normalizedSearchQuery, pendingDetailsOpen, providerPendingGroups, transactionNotes]);
   useEffect(() => {
     if (
       pendingMonthFilter !== null &&
@@ -1220,10 +1328,10 @@ export function MonthlyView({
       if (!hasAdvancedSearch) {
         if (!normalizedSearchQuery) return true;
         return (
-          txSelfMatchesSearch(tx, normalizedSearchQuery, effectiveCategoryMain(tx)) ||
+          txSelfMatchesSearch(tx, normalizedSearchQuery, effectiveCategoryMain(tx), transactionNotes[tx.id]) ||
           Boolean(
             debitDetails.some((detail) =>
-              detailSelfMatchesSearch(detail, normalizedSearchQuery, effectiveCategoryMain(detail))
+              detailSelfMatchesSearch(detail, normalizedSearchQuery, effectiveCategoryMain(detail), transactionNotes[detail.id])
             )
           )
         );
@@ -1233,14 +1341,14 @@ export function MonthlyView({
         if (!isInExpenseScope(candidate, expenseScope, fixedExpenseKeys)) return false;
         if (!transactionMatchesAdvancedSearch(candidate, advancedSearch)) return false;
         return detail
-          ? detailSelfMatchesSearch(candidate, normalizedSearchQuery, effectiveCategoryMain(candidate))
-          : txSelfMatchesSearch(candidate, normalizedSearchQuery, effectiveCategoryMain(candidate));
+          ? detailSelfMatchesSearch(candidate, normalizedSearchQuery, effectiveCategoryMain(candidate), transactionNotes[candidate.id])
+          : txSelfMatchesSearch(candidate, normalizedSearchQuery, effectiveCategoryMain(candidate), transactionNotes[candidate.id]);
       };
       return (
         matchesAllFilters(tx) || debitDetails.some((detail) => matchesAllFilters(detail, true))
       );
     },
-    [advancedSearch, categoryFilter, effectiveCategoryMain, expenseScope, fallbackDebitDetails, fixedExpenseKeys, hasAdvancedSearch, normalizedSearchQuery]
+    [advancedSearch, categoryFilter, effectiveCategoryMain, expenseScope, fallbackDebitDetails, fixedExpenseKeys, hasAdvancedSearch, normalizedSearchQuery, transactionNotes]
   );
   const toggleCategoryInCalculation = useCallback((key: string) => {
     setExcludedCategories((prev) => {
@@ -1269,7 +1377,7 @@ export function MonthlyView({
         if (!isInExpenseScope(detail, expenseScope, fixedExpenseKeys)) return false;
         if (cardFilter && !matchesCardFilter(detail, cardFilter)) return false;
         if (hasAdvancedSearch && !transactionMatchesAdvancedSearch(detail, advancedSearch)) return false;
-        if (normalizedSearchQuery && !detailSelfMatchesSearch(detail, normalizedSearchQuery, effectiveCategoryMain(detail))) {
+        if (normalizedSearchQuery && !detailSelfMatchesSearch(detail, normalizedSearchQuery, effectiveCategoryMain(detail), transactionNotes[detail.id])) {
           return false;
         }
         return true;
@@ -1285,6 +1393,7 @@ export function MonthlyView({
       fixedExpenseKeys,
       hasAdvancedSearch,
       normalizedSearchQuery,
+      transactionNotes,
     ]
   );
   const listed = useMemo(
@@ -1394,6 +1503,15 @@ export function MonthlyView({
     else next[tx.id] = total;
     onPreferencesChange({ ...preferences, installmentOverrides: next });
   }, [installmentOverrides, onPreferencesChange, preferences]);
+
+  const setTransactionNote = useCallback((tx: Transaction, note: string) => {
+    const currentPreferences = latestPreferencesRef.current;
+    const next = { ...(currentPreferences.transactionNotes ?? {}) };
+    const trimmed = note.trim().slice(0, 500);
+    if (trimmed) next[tx.id] = trimmed;
+    else delete next[tx.id];
+    onPreferencesChange({ ...currentPreferences, transactionNotes: next });
+  }, [onPreferencesChange]);
 
   if (!period) {
     return <p className="loading">אין נתונים להצגה.</p>;
@@ -1565,8 +1683,18 @@ export function MonthlyView({
                       <input
                         type="date"
                         value={advancedSearchDraft.dateFrom}
-                        max={advancedSearchDraft.dateTo || undefined}
-                        onChange={(event) => setAdvancedSearchDraft((current) => ({ ...current, dateFrom: event.target.value }))}
+                        onChange={(event) => {
+                          const nextFrom = event.target.value;
+                          setAdvancedSearchDraft((current) => ({
+                            ...current,
+                            dateFrom: nextFrom,
+                            dateTo:
+                              nextFrom &&
+                              (!current.dateTo || current.dateTo < nextFrom || current.dateTo === current.dateFrom)
+                                ? nextFrom
+                                : current.dateTo,
+                          }));
+                        }}
                       />
                     </label>
                     <label>
@@ -1817,7 +1945,7 @@ export function MonthlyView({
                       const manualInstallmentAmount = installmentMonthlyAmount(tx, manualInstallmentTotal);
                       const installment = installmentText(tx, manualInstallmentTotal);
                       return (
-                        <li key={tx.id} className="pending-card-item">
+                        <li key={tx.id} className={`pending-card-item ${transactionHighlightClass(tx, mediumHighlightThreshold, highHighlightThreshold)}`.trim()}>
                           <span className="pending-card-date">{highlightSearchText(formatShortDate(tx.date), visibleSearchQuery)}</span>
                           <span className="pending-card-merchant">
                             {highlightSearchText(tx.merchant, visibleSearchQuery)}
@@ -1872,7 +2000,7 @@ export function MonthlyView({
                       const manualInstallmentAmount = installmentMonthlyAmount(tx, manualInstallmentTotal);
                       const installment = installmentText(tx, manualInstallmentTotal);
                       return (
-                        <li key={tx.id} className="pending-card-item">
+                        <li key={tx.id} className={`pending-card-item ${transactionHighlightClass(tx, mediumHighlightThreshold, highHighlightThreshold)}`.trim()}>
                           <span className="pending-card-date">{highlightSearchText(formatShortDate(tx.date), visibleSearchQuery)}</span>
                           <span className="pending-card-merchant">
                             {highlightSearchText(tx.merchant, visibleSearchQuery)}
@@ -1904,14 +2032,16 @@ export function MonthlyView({
           onSelect={setCategoryFilter}
           excludedKeys={excludedCategories}
           onToggleKey={toggleCategoryInCalculation}
-          highAmountThreshold={highAmountThreshold}
+          mediumHighlightThreshold={mediumHighlightThreshold}
+          highHighlightThreshold={highHighlightThreshold}
         />
         <Donut
           title="הכנסות לפי קטגוריה"
           slices={incomeSlices}
           selectedKey={categoryFilter}
           onSelect={setCategoryFilter}
-          highAmountThreshold={highAmountThreshold}
+          mediumHighlightThreshold={mediumHighlightThreshold}
+          highHighlightThreshold={highHighlightThreshold}
         />
       </div>
 
@@ -2000,6 +2130,12 @@ export function MonthlyView({
                         {installmentText(tx, installmentOverrides[tx.id]) && (
                           <span className="sub-label"> · {installmentText(tx, installmentOverrides[tx.id])}</span>
                         )}
+                        {transactionNotes[tx.id] && (
+                          <span className="transaction-note-inline" title={transactionNotes[tx.id]}>
+                            {" · "}
+                            {highlightSearchText(transactionNotes[tx.id], visibleSearchQuery)}
+                          </span>
+                        )}
                       </span>
                       <span className="category-group-transaction-source">
                         {tx.source === "card" ? (tx.cardLast4 ? `כרטיס ${tx.cardLast4}` : "אשראי") : "בנק"}
@@ -2058,11 +2194,17 @@ export function MonthlyView({
                 const isTransactionExcluded = canToggleTransaction && excludedTransactionIds.has(displayTx.id);
                 const displayDate = new Date(`${displayTx.date}T00:00:00`).toLocaleDateString("he-IL", { day: "numeric", month: "numeric" });
                 const canExpandDebit = isCardDebit(tx) && debitDetails.length > 1;
-                const isExpandedBySearch = canExpandDebit && detailMatchesSearch(debitDetails, normalizedSearchQuery, effectiveCategoryMain);
+                const isExpandedBySearch = canExpandDebit && detailMatchesSearch(
+                  debitDetails,
+                  normalizedSearchQuery,
+                  effectiveCategoryMain,
+                  (detail) => transactionNotes[detail.id]
+                );
                 const isExpanded = expandedDebitId === tx.id || isExpandedBySearch;
                 const toggleDebitDetails = () => setExpandedDebitId(isExpanded ? null : tx.id);
                 const canExpandTransactionDetails = !isCardDebit(tx) || Boolean(singleDebitDetail);
                 const isTransactionDetailsExpanded = expandedTransactionId === displayTx.id;
+                const displayNote = transactionNotes[displayTx.id];
                 const cardSummary =
                   isCardDebit(tx) || displayTx.source === "card" ? cardDigitsSummary(displayTx, debitDetails) : null;
                 const sourceLabel = cardSummary ?? (tx.source === "card" ? "אשראי" : "");
@@ -2070,7 +2212,7 @@ export function MonthlyView({
                 return (
                 <Fragment key={tx.id}>
                 <tr
-                  className={`${isCardDebit(tx) ? "aggregate-row" : ""} ${canExpandDebit ? "expandable-row" : ""} ${isPendingBankMovement && !isBalanceReflectedBankMovement ? "pending-bank-row" : ""} ${isTransactionExcluded ? "excluded-transaction" : ""} ${transactionHighlightClass(displayTx, highAmountThreshold)}`.trim()}
+                  className={`${isCardDebit(tx) ? "aggregate-row" : ""} ${canExpandDebit ? "expandable-row" : ""} ${isPendingBankMovement && !isBalanceReflectedBankMovement ? "pending-bank-row" : ""} ${isTransactionExcluded ? "excluded-transaction" : ""} ${canExpandDebit ? "" : transactionHighlightClass(displayTx, mediumHighlightThreshold, highHighlightThreshold)}`.trim()}
                   onClick={
                     canExpandDebit
                       ? (event) => {
@@ -2140,15 +2282,31 @@ export function MonthlyView({
                     {canExpandTransactionDetails && (
                       <button
                         type="button"
-                        className="transaction-details-toggle"
+                        className={`transaction-details-toggle ${displayNote ? "has-note" : ""}`}
                         aria-label={isTransactionDetailsExpanded ? "סגירת פרטי העסקה ובית העסק" : "פתיחת פרטי העסקה ובית העסק"}
                         aria-expanded={isTransactionDetailsExpanded}
+                        title={displayNote ? `הערה: ${displayNote}` : "פרטי העסקה ובית העסק"}
                         onClick={(event) => {
                           event.stopPropagation();
                           setExpandedTransactionId(isTransactionDetailsExpanded ? null : displayTx.id);
                         }}
                       >
                         <span aria-hidden="true">i</span>
+                      </button>
+                    )}
+                    {canExpandTransactionDetails && displayNote && (
+                      <button
+                        type="button"
+                        className="transaction-note-chip"
+                        title={displayNote}
+                        aria-label={`הערה לעסקה: ${displayNote}`}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          setExpandedTransactionId(isTransactionDetailsExpanded ? null : displayTx.id);
+                        }}
+                      >
+                        <NoteIcon />
+                        <span className="transaction-note-chip-text">{highlightSearchText(displayNote, visibleSearchQuery)}</span>
                       </button>
                     )}
                     {isBalanceReflectedBankMovement && (
@@ -2242,6 +2400,8 @@ export function MonthlyView({
                         transaction={displayTx}
                         lookup={merchantLookups[displayTx.id]}
                         onLookup={() => loadMerchantDetails(displayTx)}
+                        note={displayNote}
+                        onSaveNote={(note) => setTransactionNote(displayTx, note)}
                       />
                     </td>
                   </tr>
@@ -2264,8 +2424,9 @@ export function MonthlyView({
                           const detailSubLabel = displaySubLabel(detail.categorySub);
                           const detailAmount = detail.notCharged ? "לא חויב" : formatILS(detail.amount);
                           const isDetailInformationExpanded = expandedTransactionId === detail.id;
+                          const detailNote = transactionNotes[detail.id];
                           return (
-                            <li key={detail.id} className={`debit-detail-item ${isDetailTransactionExcluded ? "excluded-transaction" : ""}`}>
+                            <li key={detail.id} className={`debit-detail-item ${isDetailTransactionExcluded ? "excluded-transaction" : ""} ${transactionHighlightClass(detail, mediumHighlightThreshold, highHighlightThreshold)}`.trim()}>
                               <span className="debit-detail-date">
                                 {highlightSearchText(detailDate, visibleSearchQuery)}
                                 {detailCard && (
@@ -2289,15 +2450,30 @@ export function MonthlyView({
                                 <span className="debit-detail-merchant-text">{highlightSearchText(detail.merchant, visibleSearchQuery)}</span>
                                 <button
                                   type="button"
-                                  className="transaction-details-toggle compact"
+                                  className={`transaction-details-toggle compact ${detailNote ? "has-note" : ""}`}
                                   aria-label={isDetailInformationExpanded ? "סגירת פרטי העסקה ובית העסק" : "פתיחת פרטי העסקה ובית העסק"}
                                   aria-expanded={isDetailInformationExpanded}
+                                  title={detailNote ? `הערה: ${detailNote}` : "פרטי העסקה ובית העסק"}
                                   onClick={() => {
                                     setExpandedTransactionId(isDetailInformationExpanded ? null : detail.id);
                                   }}
                                 >
                                   <span aria-hidden="true">i</span>
                                 </button>
+                                {detailNote && (
+                                  <button
+                                    type="button"
+                                    className="transaction-note-chip compact"
+                                    title={detailNote}
+                                    aria-label={`הערה לעסקה: ${detailNote}`}
+                                    onClick={() => {
+                                      setExpandedTransactionId(isDetailInformationExpanded ? null : detail.id);
+                                    }}
+                                  >
+                                    <NoteIcon />
+                                    <span className="transaction-note-chip-text">{highlightSearchText(detailNote, visibleSearchQuery)}</span>
+                                  </button>
+                                )}
                               </span>
                               <span className="debit-detail-category">
                                 <span className="cat-current compact">
@@ -2364,6 +2540,8 @@ export function MonthlyView({
                                   transaction={detail}
                                   lookup={merchantLookups[detail.id]}
                                   onLookup={() => loadMerchantDetails(detail)}
+                                  note={detailNote}
+                                  onSaveNote={(note) => setTransactionNote(detail, note)}
                                 />
                               )}
                             </li>

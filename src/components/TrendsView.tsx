@@ -825,7 +825,8 @@ export function TrendsView({
           onCategorizeDetail={categorizeDetail}
           onToggleOneTimeDetail={toggleOneTimeDetail}
           onToggleFixedDetail={toggleFixedDetail}
-          highAmountThreshold={highAmountThreshold}
+          mediumHighlightThreshold={preferences.mediumHighlightThreshold}
+          highHighlightThreshold={preferences.highHighlightThreshold}
         />
       </div>
 

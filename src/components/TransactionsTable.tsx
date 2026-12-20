@@ -23,7 +23,7 @@ export function TransactionsTable({ transactions }: Props) {
         </thead>
         <tbody>
           {sorted.map((tx) => (
-            <tr key={tx.id} className={transactionHighlightClass(tx, 5000)}>
+            <tr key={tx.id} className={transactionHighlightClass(tx)}>
               <td>{tx.date.slice(8, 10)}.07</td>
               <td>{tx.merchant}</td>
               <td>

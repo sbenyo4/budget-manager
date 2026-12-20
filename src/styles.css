@@ -21,8 +21,10 @@
   --positive-line: #1baf7a;
   --securities-wash: rgba(74, 58, 167, 0.14);
   --securities-line: #4a3aa7;
-  --large-wash: rgba(237, 161, 0, 0.18);
-  --large-line: #eda100;
+  --large-wash: rgba(237, 161, 0, 0.2);
+  --large-line: #d98a00;
+  --very-large-wash: rgba(208, 59, 59, 0.14);
+  --very-large-line: #d03b3b;
   /* categorical palette (validated, light mode) */
   --cat-1: #2a78d6;
   --cat-2: #1baf7a;
@@ -58,7 +60,9 @@
     --securities-wash: rgba(144, 133, 233, 0.2);
     --securities-line: #9085e9;
     --large-wash: rgba(201, 133, 0, 0.24);
-    --large-line: #c98500;
+    --large-line: #e09a14;
+    --very-large-wash: rgba(230, 103, 103, 0.22);
+    --very-large-line: #e66767;
     /* categorical palette (validated, dark mode steps) */
     --cat-1: #3987e5;
     --cat-2: #199e70;
@@ -94,8 +98,10 @@ html[data-theme="light"] {
   --positive-line: #1baf7a;
   --securities-wash: rgba(74, 58, 167, 0.14);
   --securities-line: #4a3aa7;
-  --large-wash: rgba(237, 161, 0, 0.18);
-  --large-line: #eda100;
+  --large-wash: rgba(237, 161, 0, 0.2);
+  --large-line: #d98a00;
+  --very-large-wash: rgba(208, 59, 59, 0.14);
+  --very-large-line: #d03b3b;
   --cat-1: #2a78d6;
   --cat-2: #1baf7a;
   --cat-3: #eda100;
@@ -130,7 +136,9 @@ html[data-theme="dark"] {
   --securities-wash: rgba(144, 133, 233, 0.2);
   --securities-line: #9085e9;
   --large-wash: rgba(201, 133, 0, 0.24);
-  --large-line: #c98500;
+  --large-line: #e09a14;
+  --very-large-wash: rgba(230, 103, 103, 0.22);
+  --very-large-line: #e66767;
   --cat-1: #3987e5;
   --cat-2: #199e70;
   --cat-3: #c98500;
@@ -732,6 +740,26 @@ h1 {
   grid-template-columns: 56px minmax(180px, 1fr) minmax(130px, 0.55fr) 92px;
   padding: 9px 12px;
   border-top: 1px solid var(--gridline);
+}
+
+.pending-card-item.large-transaction {
+  background: var(--large-wash);
+  border-inline-start: 4px solid var(--large-line);
+}
+
+.pending-card-item.large-transaction .pending-card-amount {
+  color: var(--large-line);
+  font-weight: 700;
+}
+
+.pending-card-item.very-large-transaction {
+  background: var(--very-large-wash);
+  border-inline-start: 5px solid var(--very-large-line);
+}
+
+.pending-card-item.very-large-transaction .pending-card-amount {
+  color: var(--very-large-line);
+  font-weight: 750;
 }
 
 .pending-card-date,
@@ -1354,6 +1382,25 @@ h1 {
   font-weight: 650;
 }
 
+.tx-table tr.large-transaction td.num {
+  color: var(--large-line);
+  font-weight: 700;
+}
+
+.tx-table tr.very-large-transaction td {
+  background: var(--very-large-wash);
+}
+
+.tx-table tr.very-large-transaction td:first-child {
+  border-inline-start: 5px solid var(--very-large-line);
+  font-weight: 700;
+}
+
+.tx-table tr.very-large-transaction td.num {
+  color: var(--very-large-line);
+  font-weight: 750;
+}
+
 .tx-table tr.today-transaction td:first-child {
   box-shadow: inset 4px 0 0 var(--today-line);
 }
@@ -1945,6 +1992,15 @@ h1 {
   border-inline-start: 4px solid var(--large-line);
   border-radius: 6px;
   background: var(--large-wash);
+}
+
+.legend-transaction-row.very-large-transaction {
+  margin-inline-start: -6px;
+  padding: 4px 6px;
+  border-inline-start: 5px solid var(--very-large-line);
+  border-radius: 6px;
+  background: var(--very-large-wash);
+  font-weight: 650;
 }
 
 .legend-transaction-row.today-transaction {
@@ -2741,6 +2797,64 @@ h1 {
   background: var(--control-wash);
 }
 
+.transaction-details-toggle.has-note {
+  color: var(--must);
+  border-color: var(--must);
+  background: var(--today-wash);
+}
+
+.transaction-note-chip {
+  flex: 0 1 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 220px;
+  min-width: 0;
+  padding: 2px 8px;
+  border: 1px solid var(--today-line);
+  border-radius: 999px;
+  background: var(--today-wash);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 500;
+  line-height: 1.3;
+  cursor: pointer;
+}
+
+.transaction-note-chip:hover {
+  border-color: var(--must);
+  color: var(--must);
+}
+
+.transaction-note-chip.compact {
+  max-width: 170px;
+  padding: 1px 7px;
+  font-size: 0.72rem;
+}
+
+.transaction-note-chip-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.transaction-note-icon {
+  flex: 0 0 auto;
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.transaction-note-inline {
+  color: var(--must);
+  font-size: 0.78rem;
+}
+
 .transaction-details-toggle:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
@@ -2856,6 +2970,106 @@ h1 {
   cursor: pointer;
 }
 
+.transaction-note-section {
+  grid-column: 1 / -1;
+  padding-top: 10px;
+  border-top: 1px solid var(--gridline);
+}
+
+.transaction-note-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.transaction-note-label {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text-primary);
+  font-size: 0.82rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.transaction-note-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 32px;
+  box-sizing: border-box;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--page);
+  color: var(--text-primary);
+  font: inherit;
+  line-height: 1.3;
+}
+
+.transaction-note-input:focus {
+  outline: 2px solid var(--must);
+  outline-offset: 1px;
+  border-color: var(--must);
+}
+
+.transaction-note-actions {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.transaction-note-icon-btn {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--control-wash);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.transaction-note-icon-btn svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.transaction-note-icon-btn.save.dirty {
+  background: var(--must);
+  border-color: var(--must);
+  color: #ffffff;
+}
+
+.transaction-note-icon-btn.save.dirty:hover {
+  filter: brightness(1.08);
+}
+
+.transaction-note-icon-btn.delete:not(:disabled):hover {
+  background: var(--avoid-wash);
+  border-color: var(--avoid);
+  color: var(--avoid);
+}
+
+.transaction-note-icon-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.transaction-note-icon-btn:focus-visible {
+  outline: 2px solid var(--must);
+  outline-offset: 2px;
+}
+
 .debit-detail-row td {
   background: var(--control-wash);
   padding: 12px 16px;
@@ -2880,6 +3094,28 @@ h1 {
   border: 1px solid var(--gridline);
   border-radius: 8px;
   padding: 8px 10px;
+}
+
+.debit-detail-item.large-transaction {
+  background: var(--large-wash);
+  border-color: var(--large-line);
+  border-inline-start-width: 4px;
+}
+
+.debit-detail-item.large-transaction .debit-detail-amount strong {
+  color: var(--large-line);
+  font-weight: 700;
+}
+
+.debit-detail-item.very-large-transaction {
+  background: var(--very-large-wash);
+  border-color: var(--very-large-line);
+  border-inline-start-width: 5px;
+}
+
+.debit-detail-item.very-large-transaction .debit-detail-amount strong {
+  color: var(--very-large-line);
+  font-weight: 750;
 }
 
 .debit-detail-date {

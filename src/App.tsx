@@ -44,6 +44,8 @@ type AppView = "monthly" | "trends" | "alerts" | "ai";
 type SettingsPreferences = Pick<
   BudgetPreferences,
   | "highAmountThreshold"
+  | "mediumHighlightThreshold"
+  | "highHighlightThreshold"
   | "highCheckingBalanceThreshold"
   | "householdBirthDate"
   | "householdAge"
@@ -118,6 +120,12 @@ function calculateAgeFromBirthDate(birthDate: string, now = new Date()): number 
 function changedPreferences(previous: BudgetPreferences, next: BudgetPreferences): Partial<BudgetPreferences> {
   const patch: Partial<BudgetPreferences> = {};
   if (previous.highAmountThreshold !== next.highAmountThreshold) patch.highAmountThreshold = next.highAmountThreshold;
+  if (previous.mediumHighlightThreshold !== next.mediumHighlightThreshold) {
+    patch.mediumHighlightThreshold = next.mediumHighlightThreshold;
+  }
+  if (previous.highHighlightThreshold !== next.highHighlightThreshold) {
+    patch.highHighlightThreshold = next.highHighlightThreshold;
+  }
   if (previous.highCheckingBalanceThreshold !== next.highCheckingBalanceThreshold) {
     patch.highCheckingBalanceThreshold = next.highCheckingBalanceThreshold;
   }
@@ -140,6 +148,9 @@ function changedPreferences(previous: BudgetPreferences, next: BudgetPreferences
   }
   if (JSON.stringify(previous.alertApprovals) !== JSON.stringify(next.alertApprovals)) {
     patch.alertApprovals = next.alertApprovals;
+  }
+  if (JSON.stringify(previous.transactionNotes) !== JSON.stringify(next.transactionNotes)) {
+    patch.transactionNotes = next.transactionNotes;
   }
   return patch;
 }
@@ -868,6 +879,8 @@ function ServiceSettingsModal({
 }) {
   const [draft, setDraft] = useState<ServiceSettings>(settings);
   const [highAmountThreshold, setHighAmountThreshold] = useState(String(preferences.highAmountThreshold));
+  const [mediumHighlightThreshold, setMediumHighlightThreshold] = useState(String(preferences.mediumHighlightThreshold));
+  const [highHighlightThreshold, setHighHighlightThreshold] = useState(String(preferences.highHighlightThreshold));
   const [highCheckingBalanceThreshold, setHighCheckingBalanceThreshold] = useState(
     String(preferences.highCheckingBalanceThreshold),
   );
@@ -889,6 +902,8 @@ function ServiceSettingsModal({
 
   useEffect(() => {
     setHighAmountThreshold(String(preferences.highAmountThreshold));
+    setMediumHighlightThreshold(String(preferences.mediumHighlightThreshold));
+    setHighHighlightThreshold(String(preferences.highHighlightThreshold));
     setHighCheckingBalanceThreshold(String(preferences.highCheckingBalanceThreshold));
     setHouseholdBirthDate(preferences.householdBirthDate ?? "");
     setHouseholdSize(preferences.householdSize ? String(preferences.householdSize) : "");
@@ -896,6 +911,8 @@ function ServiceSettingsModal({
   }, [
     preferences.autoLogoutMinutes,
     preferences.highAmountThreshold,
+    preferences.mediumHighlightThreshold,
+    preferences.highHighlightThreshold,
     preferences.highCheckingBalanceThreshold,
     preferences.householdBirthDate,
     preferences.householdSize,
@@ -982,6 +999,8 @@ function ServiceSettingsModal({
     setSaving(true);
     setMessage("");
     const threshold = Number(highAmountThreshold);
+    const mediumThreshold = Number(mediumHighlightThreshold);
+    const highThreshold = Number(highHighlightThreshold);
     const checkingBalanceThreshold = Number(highCheckingBalanceThreshold);
     const size = Number(householdSize);
     const logoutMinutes = Number(autoLogoutMinutes);
@@ -989,6 +1008,8 @@ function ServiceSettingsModal({
     const age = birthDate ? calculateAgeFromBirthDate(birthDate) : preferences.householdAge;
     onSave(draft, {
       highAmountThreshold: Number.isFinite(threshold) && threshold >= 0 ? threshold : 5000,
+      mediumHighlightThreshold: Number.isFinite(mediumThreshold) && mediumThreshold >= 0 ? mediumThreshold : 400,
+      highHighlightThreshold: Number.isFinite(highThreshold) && highThreshold >= 0 ? highThreshold : 1000,
       highCheckingBalanceThreshold:
         Number.isFinite(checkingBalanceThreshold) && checkingBalanceThreshold >= 0
           ? checkingBalanceThreshold
@@ -1130,7 +1151,29 @@ function ServiceSettingsModal({
           <fieldset>
             <legend>תצוגה וסימונים</legend>
             <label>
-              סימון סכום גבוה מ-
+              הדגשת עסקה רמה 1 מעל (₪)
+              <input
+                dir="ltr"
+                type="number"
+                min="0"
+                step="50"
+                value={mediumHighlightThreshold}
+                onChange={(event) => setMediumHighlightThreshold(event.target.value)}
+              />
+            </label>
+            <label>
+              הדגשת עסקה רמה 2 מעל (₪)
+              <input
+                dir="ltr"
+                type="number"
+                min="0"
+                step="100"
+                value={highHighlightThreshold}
+                onChange={(event) => setHighHighlightThreshold(event.target.value)}
+              />
+            </label>
+            <label>
+              התראה על עסקה חריגה מעל (₪)
               <input
                 dir="ltr"
                 type="number"

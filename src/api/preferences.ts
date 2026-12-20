@@ -14,7 +14,10 @@ export interface BudgetPreferences {
   oneTimeExpenses: string[];
   fixedExpenses: string[];
   alertApprovals: Record<string, number>;
+  transactionNotes: Record<string, string>;
   highAmountThreshold: number;
+  mediumHighlightThreshold: number;
+  highHighlightThreshold: number;
   highCheckingBalanceThreshold: number;
   householdBirthDate: string | null;
   householdAge: number | null;
@@ -58,7 +61,10 @@ export const emptyPreferences: BudgetPreferences = {
   oneTimeExpenses: [],
   fixedExpenses: [],
   alertApprovals: {},
+  transactionNotes: {},
   highAmountThreshold: 5000,
+  mediumHighlightThreshold: 400,
+  highHighlightThreshold: 1000,
   highCheckingBalanceThreshold: 15000,
   householdBirthDate: null,
   householdAge: null,
@@ -105,12 +111,33 @@ function normalizeClientPreferences(value: Partial<BudgetPreferences>): BudgetPr
             )
           )
         : emptyPreferences.alertApprovals,
+    transactionNotes:
+      value.transactionNotes && typeof value.transactionNotes === "object" && !Array.isArray(value.transactionNotes)
+        ? Object.fromEntries(
+            Object.entries(value.transactionNotes)
+              .filter(([key, note]) => key.length > 0 && key.length <= 300 && typeof note === "string")
+              .map(([key, note]) => [key, note.trim().slice(0, 500)])
+              .filter(([, note]) => note.length > 0)
+          )
+        : emptyPreferences.transactionNotes,
     highCheckingBalanceThreshold:
       typeof value.highCheckingBalanceThreshold === "number" &&
       Number.isFinite(value.highCheckingBalanceThreshold) &&
       value.highCheckingBalanceThreshold >= 0
         ? value.highCheckingBalanceThreshold
         : emptyPreferences.highCheckingBalanceThreshold,
+    mediumHighlightThreshold:
+      typeof value.mediumHighlightThreshold === "number" &&
+      Number.isFinite(value.mediumHighlightThreshold) &&
+      value.mediumHighlightThreshold >= 0
+        ? value.mediumHighlightThreshold
+        : emptyPreferences.mediumHighlightThreshold,
+    highHighlightThreshold:
+      typeof value.highHighlightThreshold === "number" &&
+      Number.isFinite(value.highHighlightThreshold) &&
+      value.highHighlightThreshold >= 0
+        ? value.highHighlightThreshold
+        : emptyPreferences.highHighlightThreshold,
     autoLogoutMinutes:
       Number.isInteger(value.autoLogoutMinutes) &&
       Number(value.autoLogoutMinutes) >= 1 &&
@@ -222,6 +249,20 @@ export function wereAlertApprovalsPersisted(
   );
 }
 
+export function wereTransactionNotesPersisted(
+  requested: Record<string, string>,
+  persisted: unknown
+): boolean {
+  return (
+    Boolean(persisted) &&
+    typeof persisted === "object" &&
+    !Array.isArray(persisted) &&
+    Object.entries(requested).every(
+      ([key, value]) => (persisted as Record<string, unknown>)[key] === value
+    )
+  );
+}
+
 export async function patchPreferences(preferences: Partial<BudgetPreferences>): Promise<BudgetPreferences> {
   if (
     categoryDeltaEndpointSupported !== false &&
@@ -257,6 +298,11 @@ export async function patchPreferences(preferences: Partial<BudgetPreferences>):
   if (preferences.alertApprovals) {
     if (!wereAlertApprovalsPersisted(preferences.alertApprovals, saved.alertApprovals)) {
       throw new Error("האישור לא נשמר בשרת. יש לעדכן את שירות ה-API ולנסות שוב.");
+    }
+  }
+  if (preferences.transactionNotes) {
+    if (!wereTransactionNotesPersisted(preferences.transactionNotes, saved.transactionNotes)) {
+      throw new Error("ההערה לא נשמרה בשרת. יש לעדכן (לפרוס) את שירות ה-API ולנסות שוב.");
     }
   }
   lastKnownPreferences = normalizeClientPreferences({ ...lastKnownPreferences, ...saved, ...preferences });

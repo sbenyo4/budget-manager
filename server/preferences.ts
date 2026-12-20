@@ -2,6 +2,7 @@ import { PREFS_DEFAULT, type BudgetPreferences } from "./db.js";
 
 const MAX_PREFERENCE_ITEMS = 5_000;
 const MAX_PREFERENCE_TEXT = 300;
+const MAX_NOTE_TEXT = 500;
 
 function validDate(value: unknown): string | null {
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
@@ -28,6 +29,19 @@ function stringRecord(value: unknown): Record<string, string> {
       .slice(0, MAX_PREFERENCE_ITEMS)
       .map(([key, item]) => [key, item.slice(0, MAX_PREFERENCE_TEXT)])
   );
+}
+
+function noteRecord(value: unknown): Record<string, string> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+  const entries: Array<[string, string]> = [];
+  for (const [key, item] of Object.entries(value)) {
+    if (entries.length >= MAX_PREFERENCE_ITEMS) break;
+    if (key.length === 0 || key.length > MAX_PREFERENCE_TEXT || typeof item !== "string") continue;
+    const trimmed = item.trim().slice(0, MAX_NOTE_TEXT);
+    if (!trimmed) continue;
+    entries.push([key, trimmed]);
+  }
+  return Object.fromEntries(entries);
 }
 
 function installmentRecord(value: unknown): Record<string, number> {
@@ -68,6 +82,8 @@ export function normalizePreferences(body: Partial<BudgetPreferences>): BudgetPr
 export function normalizePreferencesPatch(body: Partial<BudgetPreferences>): Partial<BudgetPreferences> {
   const patch: Partial<BudgetPreferences> = {};
   const threshold = Number(body.highAmountThreshold);
+  const mediumHighlightThreshold = Number(body.mediumHighlightThreshold);
+  const highHighlightThreshold = Number(body.highHighlightThreshold);
   const checkingBalanceThreshold = Number(body.highCheckingBalanceThreshold);
   const householdAge = Number(body.householdAge);
   const householdSize = Number(body.householdSize);
@@ -84,8 +100,17 @@ export function normalizePreferencesPatch(body: Partial<BudgetPreferences>): Par
   if (body.alertApprovals && typeof body.alertApprovals === "object" && !Array.isArray(body.alertApprovals)) {
     patch.alertApprovals = amountRecord(body.alertApprovals);
   }
+  if (body.transactionNotes && typeof body.transactionNotes === "object" && !Array.isArray(body.transactionNotes)) {
+    patch.transactionNotes = noteRecord(body.transactionNotes);
+  }
   if (Number.isFinite(threshold) && threshold >= 0 && threshold <= 1_000_000_000) {
     patch.highAmountThreshold = threshold;
+  }
+  if (Number.isFinite(mediumHighlightThreshold) && mediumHighlightThreshold >= 0 && mediumHighlightThreshold <= 1_000_000_000) {
+    patch.mediumHighlightThreshold = mediumHighlightThreshold;
+  }
+  if (Number.isFinite(highHighlightThreshold) && highHighlightThreshold >= 0 && highHighlightThreshold <= 1_000_000_000) {
+    patch.highHighlightThreshold = highHighlightThreshold;
   }
   if (
     Number.isFinite(checkingBalanceThreshold) &&

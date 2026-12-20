@@ -5,6 +5,7 @@ import { JSDOM } from "jsdom";
 import { emptyPreferences } from "../src/api/preferences.ts";
 import { MonthlyView } from "../src/components/MonthlyView.tsx";
 import { AIAnalysisView } from "../src/components/AIAnalysisView.tsx";
+import { transactionHighlightClass } from "../src/components/transactionHighlight.ts";
 import type { Transaction } from "../src/types.ts";
 
 function installDom() {
@@ -130,6 +131,7 @@ test("advanced search intersects free text, date, and amount across periods", as
     await user.click(view.getByRole("radio", { name: "טווח תאריכים" }));
 
     fireEvent.change(view.getByLabelText("מתאריך"), { target: { value: "2026-07-01" } });
+    assert.equal((view.getByLabelText("עד תאריך") as HTMLInputElement).value, "2026-07-01");
     fireEvent.change(view.getByLabelText("עד תאריך"), { target: { value: "2026-07-31" } });
     fireEvent.change(view.getByLabelText("סכום מקסימלי"), { target: { value: "30" } });
     await user.click(view.getByRole("button", { name: "החלת סינון" }));
@@ -203,4 +205,102 @@ test("an AI response for an old selection cannot replace the active selection's 
     cleanup();
     restoreDom();
   }
+});
+
+test("a user can add, search, and delete a personal note inside transaction details", async () => {
+  const restoreDom = installDom();
+  const originalFetch = globalThis.fetch;
+  const { cleanup, render } = await import("@testing-library/react");
+  const userEvent = (await import("@testing-library/user-event")).default;
+  const user = userEvent.setup({ document: globalThis.document });
+  globalThis.fetch = async () => new Response(JSON.stringify({ details: null, cached: false }), { status: 200 });
+
+  const transactions: Transaction[] = [
+    {
+      id: "tx-spark",
+      date: "2026-09-10",
+      merchant: "SPARK 800-4357435 US",
+      amount: 506.54,
+      status: "BOOKED",
+      source: "bank",
+      type: "expense",
+      categoryMain: "LEISURE",
+      categorySub: "OTHER",
+    },
+    {
+      id: "tx-other",
+      date: "2026-09-11",
+      merchant: "Supermarket",
+      amount: 120,
+      status: "BOOKED",
+      source: "bank",
+      type: "expense",
+      categoryMain: "GROCERIES",
+      categorySub: "SUPERMARKET",
+    },
+  ];
+  const periods = [{ key: "sep", label: "ספטמבר", from: "2026-09-01", to: "2026-09-30", salaryBased: true }];
+
+  try {
+    let currentPreferences = { ...emptyPreferences };
+    const view = render(createElement(MonthlyView, {
+      transactions,
+      periods,
+      bankBalance: null,
+      preferences: currentPreferences,
+      onPreferencesChange: (next) => {
+        currentPreferences = next;
+        view.rerender(createElement(MonthlyView, {
+          transactions,
+          periods,
+          bankBalance: null,
+          preferences: currentPreferences,
+          onPreferencesChange: (updated) => {
+            currentPreferences = updated;
+          },
+        }));
+      },
+    }));
+
+    const infoButtons = view.getAllByRole("button", { name: "פתיחת פרטי העסקה ובית העסק" });
+    await user.click(infoButtons[1]);
+
+    const noteInput = view.getByLabelText("הערה אישית לעסקה");
+    await user.type(noteInput, "מנוי תוכנה לעבודה");
+    await user.click(view.getByRole("button", { name: "שמירת הערה" }));
+
+    assert.equal(currentPreferences.transactionNotes["tx-spark"], "מנוי תוכנה לעבודה");
+    assert.ok(view.getByRole("button", { name: "הערה לעסקה: מנוי תוכנה לעבודה" }));
+
+    await user.type(view.getByRole("searchbox", { name: /חיפוש/ }), "תוכנה");
+    assert.ok(view.getAllByText("SPARK 800-4357435 US").length > 0);
+    assert.equal(view.queryByText("Supermarket"), null);
+
+    await user.click(view.getByRole("button", { name: "מחיקת הערה" }));
+    assert.equal(currentPreferences.transactionNotes["tx-spark"], undefined);
+  } finally {
+    globalThis.fetch = originalFetch;
+    cleanup();
+    restoreDom();
+  }
+});
+
+test("transactionHighlightClass applies two-level expense highlights at 400 and 1000", () => {
+  const base: Transaction = {
+    id: "tx-1",
+    date: "2026-01-10",
+    merchant: "Shop",
+    amount: 399,
+    status: "BOOKED",
+    source: "card",
+    type: "expense",
+    categoryMain: "SHOPPING",
+    categorySub: "OTHER",
+  };
+
+  assert.equal(transactionHighlightClass(base, 400, 1000), "");
+  assert.equal(transactionHighlightClass({ ...base, amount: 400 }, 400, 1000), "large-transaction");
+  assert.equal(transactionHighlightClass({ ...base, amount: 999.99 }, 400, 1000), "large-transaction");
+  assert.equal(transactionHighlightClass({ ...base, amount: 1000 }, 400, 1000), "very-large-transaction");
+  assert.equal(transactionHighlightClass({ ...base, amount: 2500, type: "income" }, 400, 1000), "positive-transaction");
 });

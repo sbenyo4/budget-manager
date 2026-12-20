@@ -49,7 +49,7 @@ test("multiple matching card details keep the aggregate row for expansion", () =
 
 test("a single matched card transaction supplies every displayed row value", () => {
   assert.match(monthlyViewSource, /new Date\(`\$\{displayTx\.date\}T00:00:00`\)/);
-  assert.match(monthlyViewSource, /transactionHighlightClass\(displayTx, highAmountThreshold\)/);
+  assert.match(monthlyViewSource, /transactionHighlightClass\(displayTx, mediumHighlightThreshold, highHighlightThreshold\)/);
   assert.match(monthlyViewSource, /className=\{`num \$\{displayTx\.type === "income"/);
   assert.match(monthlyViewSource, /formatILS\(displayTx\.amount\)/);
 });

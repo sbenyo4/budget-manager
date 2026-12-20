@@ -13,7 +13,10 @@ export interface BudgetPreferences {
   oneTimeExpenses: string[];
   fixedExpenses: string[];
   alertApprovals: Record<string, number>;
+  transactionNotes: Record<string, string>;
   highAmountThreshold: number;
+  mediumHighlightThreshold: number;
+  highHighlightThreshold: number;
   highCheckingBalanceThreshold: number;
   householdBirthDate: string | null;
   householdAge: number | null;
@@ -43,7 +46,10 @@ export const PREFS_DEFAULT: BudgetPreferences = {
   oneTimeExpenses: [],
   fixedExpenses: [],
   alertApprovals: {},
+  transactionNotes: {},
   highAmountThreshold: 5000,
+  mediumHighlightThreshold: 400,
+  highHighlightThreshold: 1000,
   highCheckingBalanceThreshold: 15000,
   householdBirthDate: null,
   householdAge: null,

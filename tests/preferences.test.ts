@@ -6,6 +6,7 @@ import {
   patchPreferences,
   singleSectionOverrideDelta,
   wereAlertApprovalsPersisted,
+  wereTransactionNotesPersisted,
 } from "../src/api/preferences.ts";
 
 test("preference normalization rejects malformed nested values and impossible dates", () => {
@@ -85,6 +86,43 @@ test("alert approvals retain only safe numeric baselines", () => {
     "price:netflix": 65,
     "transaction:approved": 7_500,
   });
+});
+
+test("transaction notes trim whitespace, drop empty notes, and bound length", () => {
+  const longNote = "א".repeat(600);
+  const normalized = normalizePreferences({
+    transactionNotes: {
+      "card:tx-1": "  מתנה ליום הולדת  ",
+      "card:tx-empty": "   ",
+      "card:tx-long": longNote,
+      "": "missing key",
+    },
+  });
+
+  assert.deepEqual(normalized.transactionNotes, {
+    "card:tx-1": "מתנה ליום הולדת",
+    "card:tx-long": "א".repeat(500),
+  });
+});
+
+test("transaction highlight thresholds default to 400 and 1000 and accept configured values", () => {
+  const defaults = normalizePreferences({});
+  assert.equal(defaults.mediumHighlightThreshold, 400);
+  assert.equal(defaults.highHighlightThreshold, 1000);
+
+  const configured = normalizePreferences({
+    mediumHighlightThreshold: 350,
+    highHighlightThreshold: 1200,
+  });
+  assert.equal(configured.mediumHighlightThreshold, 350);
+  assert.equal(configured.highHighlightThreshold, 1200);
+});
+
+test("the client accepts transaction notes only when the server echoes them back", () => {
+  const requested = { "card:tx-1": "מלון Hilton Spark" };
+  assert.equal(wereTransactionNotesPersisted(requested, undefined), false);
+  assert.equal(wereTransactionNotesPersisted(requested, {}), false);
+  assert.equal(wereTransactionNotesPersisted(requested, { "card:tx-1": "מלון Hilton Spark" }), true);
 });
 
 test("the client accepts an alert approval only when the server echoes every saved baseline", () => {
