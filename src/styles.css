@@ -578,6 +578,12 @@ h1 {
   color: var(--text-muted);
 }
 
+.stat-hint-non-securities {
+  color: var(--must);
+  font-size: 0.86rem;
+  font-weight: 650;
+}
+
 .pending-stat-tile {
   position: relative;
   color: inherit;

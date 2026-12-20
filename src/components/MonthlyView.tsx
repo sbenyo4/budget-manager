@@ -1743,7 +1743,7 @@ export function MonthlyView({
             <span className="stat-hint">כל עסקאות הכרטיס בתקופה</span>
           ) : (
             <>
-              <span className="stat-hint">ללא ני״ע: {formatILSWhole(bankExpenseWithoutSecurities)}</span>
+              <span className="stat-hint stat-hint-non-securities">ללא ני״ע: {formatILSWhole(bankExpenseWithoutSecurities)}</span>
               <span className="stat-hint">ני״ע: {formatILSWhole(bankSecuritiesExpense)}</span>
             </>
           )}
