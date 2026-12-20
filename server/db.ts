@@ -1,4 +1,5 @@
 import { neon } from "@neondatabase/serverless";
+import { decryptServiceSettings, encryptServiceSettings } from "./secretCrypto.js";
 
 export interface AuthUser {
   id: string;
@@ -567,14 +568,15 @@ export async function getServiceSettings(userId: string): Promise<ServiceSetting
     WHERE user_id = ${userId}
     LIMIT 1
   `) as Array<{ data: ServiceSettings }>;
-  return { ...SERVICE_SETTINGS_DEFAULT, ...(rows[0]?.data ?? {}) };
+  return decryptServiceSettings({ ...SERVICE_SETTINGS_DEFAULT, ...(rows[0]?.data ?? {}) });
 }
 
 export async function upsertServiceSettings(userId: string, settings: ServiceSettings): Promise<void> {
   await ensureSchema();
+  const stored = encryptServiceSettings(settings);
   await sql()`
     INSERT INTO service_settings (user_id, data, updated_at)
-    VALUES (${userId}, ${JSON.stringify(settings)}::jsonb, NOW())
+    VALUES (${userId}, ${JSON.stringify(stored)}::jsonb, NOW())
     ON CONFLICT (user_id) DO UPDATE SET
       data = EXCLUDED.data,
       updated_at = NOW()

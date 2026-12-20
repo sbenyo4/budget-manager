@@ -10,6 +10,7 @@ import { analyzeBudget, type AIAnalysisPayload, type AIAnalysisResult } from "./
 import { listAIModels } from "./server/aiModels";
 import { openFinanceApiUrl } from "./server/openFinanceEndpoint";
 import { normalizeServiceSettings, publicServiceSettings } from "./server/serviceSettings";
+import { decryptServiceSettings, encryptServiceSettings } from "./server/secretCrypto";
 import { hashPin, verifyPinHash } from "./server/pinSecurity";
 import { fetchWithTimeout } from "./server/fetchWithTimeout";
 import { normalizePreferences, normalizePreferencesPatch } from "./server/preferences";
@@ -527,7 +528,9 @@ function preferencesAuth(env: Record<string, string>): Plugin {
         return;
       }
       const settingsRow = getServiceSettings.get(user.id) as { data: string } | undefined;
-      const settings = settingsRow ? normalizeServiceSettings(JSON.parse(settingsRow.data)) : EMPTY_SERVICE_SETTINGS;
+      const settings = settingsRow
+        ? decryptServiceSettings(normalizeServiceSettings(JSON.parse(settingsRow.data)), env.SETTINGS_ENCRYPTION_KEY)
+        : EMPTY_SERVICE_SETTINGS;
       lookupMerchantDetails(merchant, address, {
         ...(settings.aiProvider === "anthropic" ? { anthropicApiKey: settings.aiApiKey } : {}),
         anthropicModel: settings.aiModel,
@@ -606,7 +609,9 @@ function preferencesAuth(env: Record<string, string>): Plugin {
       }
       if (req.method === "GET") {
         const row = getServiceSettings.get(user.id) as { data: string } | undefined;
-        const settings = row ? normalizeServiceSettings(JSON.parse(row.data)) : EMPTY_SERVICE_SETTINGS;
+        const settings = row
+          ? decryptServiceSettings(normalizeServiceSettings(JSON.parse(row.data)), env.SETTINGS_ENCRYPTION_KEY)
+          : EMPTY_SERVICE_SETTINGS;
         sendJson(res, 200, publicServiceSettings(settings));
         return;
       }
@@ -614,9 +619,14 @@ function preferencesAuth(env: Record<string, string>): Plugin {
         readBody(req)
           .then((raw) => {
             const row = getServiceSettings.get(user.id) as { data: string } | undefined;
-            const base = req.method === "PATCH" && row ? normalizeServiceSettings(JSON.parse(row.data)) : EMPTY_SERVICE_SETTINGS;
+            const base = req.method === "PATCH" && row
+              ? decryptServiceSettings(normalizeServiceSettings(JSON.parse(row.data)), env.SETTINGS_ENCRYPTION_KEY)
+              : EMPTY_SERVICE_SETTINGS;
             const settings = normalizeServiceSettings({ ...base, ...JSON.parse(raw) });
-            upsertServiceSettings.run(user.id, JSON.stringify(settings));
+            upsertServiceSettings.run(
+              user.id,
+              JSON.stringify(encryptServiceSettings(settings, env.SETTINGS_ENCRYPTION_KEY))
+            );
             sendJson(res, 200, publicServiceSettings(settings));
           })
           .catch((err: unknown) => sendJson(res, 400, { error: err instanceof Error ? err.message : String(err) }));
@@ -631,7 +641,9 @@ function preferencesAuth(env: Record<string, string>): Plugin {
         return;
       }
       const row = getServiceSettings.get(user.id) as { data: string } | undefined;
-      const settings = row ? normalizeServiceSettings(JSON.parse(row.data)) : EMPTY_SERVICE_SETTINGS;
+      const settings = row
+        ? decryptServiceSettings(normalizeServiceSettings(JSON.parse(row.data)), env.SETTINGS_ENCRYPTION_KEY)
+        : EMPTY_SERVICE_SETTINGS;
       readBody(req)
         .then(async (raw) => {
           const body = JSON.parse(raw) as AIAnalysisRequest;
@@ -687,7 +699,9 @@ function preferencesAuth(env: Record<string, string>): Plugin {
         return;
       }
       const row = getServiceSettings.get(user.id) as { data: string } | undefined;
-      const saved = row ? normalizeServiceSettings(JSON.parse(row.data)) : EMPTY_SERVICE_SETTINGS;
+      const saved = row
+        ? decryptServiceSettings(normalizeServiceSettings(JSON.parse(row.data)), env.SETTINGS_ENCRYPTION_KEY)
+        : EMPTY_SERVICE_SETTINGS;
       const rateLimit = consumeLocalRateLimit(user.id, "ai-models", 30, 60 * 60 * 1000);
       if (!rateLimit.allowed) {
         sendJson(res, 429, { error: "AI_RATE_LIMITED", retryAfterSeconds: rateLimit.retryAfterSeconds });
@@ -827,7 +841,9 @@ function openFinanceProxy(env: Record<string, string>): Plugin {
 
   function settingsForUser(userId: string): ServiceSettings {
     const row = getServiceSettings.get(userId) as { data: string } | undefined;
-    return row ? normalizeServiceSettings(JSON.parse(row.data)) : EMPTY_SERVICE_SETTINGS;
+    return row
+      ? decryptServiceSettings(normalizeServiceSettings(JSON.parse(row.data)), env.SETTINGS_ENCRYPTION_KEY)
+      : EMPTY_SERVICE_SETTINGS;
   }
 
   async function getToken(ownerId: string, settings: ServiceSettings): Promise<string> {
