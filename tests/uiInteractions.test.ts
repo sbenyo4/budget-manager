@@ -489,3 +489,139 @@ test("a user can flag transactions to handle, view all flagged items across peri
     restoreDom();
   }
 });
+
+test("the transactions header summarizes and filters level 1 and level 2 highlighted expenses", async () => {
+  const restoreDom = installDom();
+  const { cleanup, render } = await import("@testing-library/react");
+  const userEvent = (await import("@testing-library/user-event")).default;
+  const user = userEvent.setup({ document: globalThis.document });
+  const bankTx = (id: string, date: string, merchant: string, amount: number): Transaction => ({
+    id,
+    date,
+    merchant,
+    amount,
+    status: "BOOKED",
+    source: "bank",
+    type: "expense",
+    categoryMain: "SHOPPING",
+    categorySub: "OTHER",
+  });
+  const transactions = [
+    bankTx("small", "2026-09-05", "Small Cafe", 100),
+    bankTx("medium", "2026-09-10", "Medium Shoes", 500),
+    bankTx("high", "2026-09-12", "High Flight", 1500),
+  ];
+  const periods = [{ key: "sep", label: "ספטמבר", from: "2026-09-01", to: "2026-09-30", salaryBased: true }];
+
+  try {
+    const view = render(createElement(MonthlyView, {
+      transactions,
+      periods,
+      bankBalance: null,
+      preferences: emptyPreferences,
+      onPreferencesChange: () => undefined,
+    }));
+
+    const level1Btn = view.getByRole("button", { name: /400.*1,000/ });
+    const level2Btn = view.getByRole("button", { name: /מעל.*1,000/ });
+    assert.match(level1Btn.textContent ?? "", /1/);
+    assert.match(level1Btn.textContent ?? "", /500/);
+    assert.match(level2Btn.textContent ?? "", /1/);
+    assert.match(level2Btn.textContent ?? "", /1,500/);
+
+    await user.click(level1Btn);
+    assert.equal(view.queryByText("Small Cafe"), null);
+    assert.ok(view.getByText("Medium Shoes"));
+    assert.equal(view.queryByText("High Flight"), null);
+
+    await user.click(level2Btn);
+    assert.equal(view.queryByText("Small Cafe"), null);
+    assert.equal(view.queryByText("Medium Shoes"), null);
+    assert.ok(view.getByText("High Flight"));
+  } finally {
+    cleanup();
+    restoreDom();
+  }
+});
+
+test("the new transactions button filters only merchants that never appeared before the current period", async () => {
+  const restoreDom = installDom();
+  const { cleanup, render } = await import("@testing-library/react");
+  const userEvent = (await import("@testing-library/user-event")).default;
+  const user = userEvent.setup({ document: globalThis.document });
+  const bankTx = (id: string, date: string, merchant: string, amount: number): Transaction => ({
+    id,
+    date,
+    merchant,
+    amount,
+    status: "BOOKED",
+    source: "bank",
+    type: "expense",
+    categoryMain: "SHOPPING",
+    categorySub: "OTHER",
+  });
+  const transactions: Transaction[] = [
+    bankTx("aug-repeat", "2026-08-10", "ניצת הדובדבן ת\"א", 150),
+    bankTx("sep-repeat", "2026-09-10", "ניצת הדובדבן רמת גן", 180),
+    bankTx("aug-carrefour", "2026-08-15", "קרפור מרקט", 210),
+    bankTx("sep-carrefour", "2026-09-15", "CARREFOUR CITY", 190),
+    {
+      id: "sep-debit",
+      date: "2026-09-10",
+      merchant: "חיוב אשראי",
+      amount: 220,
+      status: "BOOKED",
+      source: "bank",
+      type: "expense",
+      categoryMain: "INCOMES_EXPENSES",
+      categorySub: "CREDIT_CARD_CHECKING",
+      detailTransactions: [
+        {
+          id: "sep-brand-new",
+          date: "2026-08-28",
+          billingDate: "2026-09-10",
+          merchant: "עמל ומעבר",
+          amount: 220,
+          status: "BOOKED",
+          source: "card",
+          type: "expense",
+          categoryMain: "SHOPPING",
+          categorySub: "OTHER",
+        },
+      ],
+    },
+    {
+      id: "sep-brand-new",
+      date: "2026-08-28",
+      billingDate: "2026-09-10",
+      merchant: "עמל ומעבר",
+      amount: 220,
+      status: "BOOKED",
+      source: "card",
+      type: "expense",
+      categoryMain: "SHOPPING",
+      categorySub: "OTHER",
+    },
+  ];
+  const periods = [{ key: "sep", label: "ספטמבר", from: "2026-09-01", to: "2026-09-30", salaryBased: true }];
+
+  try {
+    const view = render(createElement(MonthlyView, {
+      transactions,
+      periods,
+      bankBalance: null,
+      preferences: emptyPreferences,
+      onPreferencesChange: () => undefined,
+    }));
+
+    const newBtn = view.getByRole("button", { name: /^עסקאות חדשות/ });
+    assert.match(newBtn.textContent ?? "", /1/);
+
+    await user.click(newBtn);
+    assert.ok(view.getByText("עמל ומעבר"));
+    assert.equal(view.queryByText("ניצת הדובדבן רמת גן"), null);
+  } finally {
+    cleanup();
+    restoreDom();
+  }
+});

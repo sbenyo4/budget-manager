@@ -584,7 +584,6 @@ h1 {
   font: inherit;
   text-align: start;
   cursor: pointer;
-  padding-inline-end: 48px;
 }
 
 .pending-stat-tile:hover,
@@ -828,7 +827,7 @@ h1 {
 }
 
 .monthly-view > .stat-tiles:not(.category-summary) {
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 10px;
 }
 
@@ -837,7 +836,13 @@ h1 {
   padding: 13px 14px;
 }
 
-.monthly-view > .stat-tiles:not(.category-summary) .stat-label,
+.monthly-view > .stat-tiles:not(.category-summary) .stat-label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.35;
+}
+
 .monthly-view > .stat-tiles:not(.category-summary) .stat-hint {
   overflow-wrap: anywhere;
 }
@@ -3316,6 +3321,70 @@ h1 {
   color: #ffffff;
 }
 
+.new-merchants-filter-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-1);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 550;
+  cursor: pointer;
+  transition: border-color 120ms ease, background-color 120ms ease, color 120ms ease;
+}
+
+.new-merchants-filter-button:hover,
+.new-merchants-filter-button.has-items {
+  border-color: var(--must);
+  color: var(--must);
+}
+
+.new-merchants-filter-button.active {
+  background: var(--must);
+  border-color: var(--must);
+  color: #ffffff;
+}
+
+.new-merchants-filter-button:focus-visible {
+  outline: 2px solid var(--must);
+  outline-offset: 2px;
+}
+
+.new-merchants-filter-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--today-wash);
+  color: var(--must);
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.new-merchants-filter-button.active .new-merchants-filter-count {
+  background: rgba(255, 255, 255, 0.24);
+  color: #ffffff;
+}
+
+.new-merchant-icon {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 .todo-flag-action {
   flex: 0 0 auto;
   width: 24px;
@@ -3373,6 +3442,72 @@ h1 {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+}
+
+.highlight-tier-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.highlight-tier-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 550;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.highlight-tier-pill.level-1 {
+  background: var(--large-wash);
+  border-color: var(--large-line);
+  color: var(--text-primary);
+}
+
+.highlight-tier-pill.level-1 strong {
+  color: var(--large-line);
+}
+
+.highlight-tier-pill.level-1.active {
+  background: var(--large-line);
+  color: #ffffff;
+}
+
+.highlight-tier-pill.level-1.active strong,
+.highlight-tier-pill.level-1.active .highlight-tier-total {
+  color: #ffffff;
+}
+
+.highlight-tier-pill.level-2 {
+  background: var(--very-large-wash);
+  border-color: var(--very-large-line);
+  color: var(--text-primary);
+}
+
+.highlight-tier-pill.level-2 strong {
+  color: var(--very-large-line);
+}
+
+.highlight-tier-pill.level-2.active {
+  background: var(--very-large-line);
+  color: #ffffff;
+}
+
+.highlight-tier-pill.level-2.active strong,
+.highlight-tier-pill.level-2.active .highlight-tier-total {
+  color: #ffffff;
+}
+
+.highlight-tier-total {
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
 }
 
 .debit-detail-row td {

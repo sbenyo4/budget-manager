@@ -15,6 +15,7 @@ import { displaySubLabel, mainColor } from "../logic/categoryNames";
 import {
   categoryChoices,
   categoryLabel,
+  createMerchantMatcher,
   customCategoryKey,
   merchantKey,
   overrideKey,
@@ -71,6 +72,15 @@ function FlagIcon() {
     <svg className="todo-flag-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
       <path d="M5 3v18" />
       <path className="todo-flag-banner" d="M5 4h11l-2.5 4.5L16 13H5" />
+    </svg>
+  );
+}
+
+function SparkleIcon() {
+  return (
+    <svg className="new-merchant-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3Z" />
+      <path d="M18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8.8-2.2Z" />
     </svg>
   );
 }
@@ -132,6 +142,7 @@ const MIN_SEARCH_CHARS = 2;
 const MAX_INFERRED_BILLING_DAYS = 45;
 const PENDING_IDENTITY_VERSION = 1;
 type ExpenseScope = "all" | "fixed" | "variable";
+type HighlightLevelFilter = "medium" | "high" | null;
 type CategoryViewMode = "transactions" | "summary" | "statistics";
 
 interface CategoryExpenseGroup {
@@ -643,6 +654,8 @@ export function MonthlyView({
   const [pendingMonthFilter, setPendingMonthFilter] = useState<string | null>(null);
   const [expenseScope, setExpenseScope] = useState<ExpenseScope>("all");
   const [todoOnly, setTodoOnly] = useState(false);
+  const [newMerchantsOnly, setNewMerchantsOnly] = useState(false);
+  const [highlightLevelFilter, setHighlightLevelFilter] = useState<HighlightLevelFilter>(null);
   const [categoryViewMode, setCategoryViewMode] = useState<CategoryViewMode>("transactions");
   const normalizedSearchQuery = useMemo(() => activeSearchQuery(searchQuery), [searchQuery]);
   const visibleSearchQuery = visibleSearchTerm(searchQuery);
@@ -989,6 +1002,76 @@ export function MonthlyView({
     () => breakdownExpenses.filter((tx) => isInExpenseScope(tx, expenseScope, fixedExpenseKeys)),
     [breakdownExpenses, expenseScope, fixedExpenseKeys]
   );
+  const highlightTierSummary = useMemo(() => {
+    let mediumCount = 0;
+    let mediumTotal = 0;
+    let highCount = 0;
+    let highTotal = 0;
+    const hasUpperBound = highHighlightThreshold > mediumHighlightThreshold;
+    for (const tx of scopedBreakdownExpenses) {
+      if (tx.type === "income" || isSavings(tx) || isCardDebit(tx)) continue;
+      if (highHighlightThreshold > 0 && tx.amount >= highHighlightThreshold) {
+        highCount += 1;
+        highTotal += tx.amount;
+      } else if (
+        mediumHighlightThreshold > 0 &&
+        tx.amount >= mediumHighlightThreshold &&
+        (!hasUpperBound || tx.amount < highHighlightThreshold)
+      ) {
+        mediumCount += 1;
+        mediumTotal += tx.amount;
+      }
+    }
+    return {
+      medium: { count: mediumCount, total: mediumTotal },
+      high: { count: highCount, total: highTotal },
+    };
+  }, [highHighlightThreshold, mediumHighlightThreshold, scopedBreakdownExpenses]);
+  const matchesHighlightLevel = useCallback(
+    (tx: Transaction, level: HighlightLevelFilter): boolean => {
+      if (!level) return true;
+      if (tx.type === "income" || isSavings(tx) || isCardDebit(tx)) return false;
+      if (level === "high") return highHighlightThreshold > 0 && tx.amount >= highHighlightThreshold;
+      const belowHigh = !(highHighlightThreshold > mediumHighlightThreshold && tx.amount >= highHighlightThreshold);
+      return mediumHighlightThreshold > 0 && tx.amount >= mediumHighlightThreshold && belowHigh;
+    },
+    [highHighlightThreshold, mediumHighlightThreshold]
+  );
+  const priorMerchantMatcher = useMemo(() => {
+    if (!periodFrom) return () => undefined;
+    const seen = new Set<string>();
+    const candidates: Array<{ merchant: string }> = [];
+    const recordIfPrior = (tx: Transaction, parentDebitDate?: string) => {
+      if (tx.type === "income" || isCardDebit(tx) || isSavings(tx)) return;
+      const effectiveDate = tx.source === "card" ? tx.billingDate ?? parentDebitDate ?? tx.date : tx.date;
+      if (effectiveDate >= periodFrom) return;
+      const merchant = merchantKey(tx);
+      const key = merchant.toLocaleLowerCase("he-IL");
+      if (!key || seen.has(key)) return;
+      seen.add(key);
+      candidates.push({ merchant });
+    };
+    for (const tx of categorizedTransactions) {
+      recordIfPrior(tx);
+      const debitDetails = tx.detailTransactions?.length ? tx.detailTransactions : fallbackDebitDetails.get(tx.id) ?? [];
+      for (const detail of debitDetails) {
+        recordIfPrior(detail, tx.date);
+      }
+    }
+    return createMerchantMatcher(candidates);
+  }, [categorizedTransactions, fallbackDebitDetails, periodFrom]);
+  const isNewMerchantTransaction = useCallback(
+    (tx: Transaction): boolean => {
+      if (tx.type === "income" || isCardDebit(tx) || isSavings(tx)) return false;
+      const merchant = merchantKey(tx);
+      return Boolean(merchant) && !priorMerchantMatcher(merchant);
+    },
+    [priorMerchantMatcher]
+  );
+  const newMerchantCount = useMemo(
+    () => scopedBreakdownExpenses.filter(isNewMerchantTransaction).length,
+    [isNewMerchantTransaction, scopedBreakdownExpenses]
+  );
   const calculatedBreakdownExpenses = useMemo(
     () => scopedBreakdownExpenses.filter((tx) => !excludedTransactionIds.has(tx.id)),
     [excludedTransactionIds, scopedBreakdownExpenses]
@@ -1110,7 +1193,7 @@ export function MonthlyView({
   const txMatchesVisibleSearch = useCallback(
     (tx: Transaction) => {
       const debitDetails = tx.detailTransactions?.length ? tx.detailTransactions : fallbackDebitDetails.get(tx.id) ?? [];
-      if (!hasAdvancedSearch && !todoOnly) {
+      if (!hasAdvancedSearch && !todoOnly && !highlightLevelFilter && !newMerchantsOnly) {
         if (!normalizedSearchQuery) return true;
         return (
           txSelfMatchesSearch(tx, normalizedSearchQuery, effectiveCategoryMain(tx), transactionNotes[tx.id]) ||
@@ -1123,6 +1206,8 @@ export function MonthlyView({
       }
       const matchesAllFilters = (candidate: Transaction, detail = false) => {
         if (todoOnly && !todoTransactionIds.has(candidate.id)) return false;
+        if (newMerchantsOnly && !isNewMerchantTransaction(candidate)) return false;
+        if (highlightLevelFilter && !matchesHighlightLevel(candidate, highlightLevelFilter)) return false;
         if (categoryFilter && effectiveCategoryMain(candidate) !== categoryFilter) return false;
         if (!isInExpenseScope(candidate, expenseScope, fixedExpenseKeys)) return false;
         if (hasAdvancedSearch && !transactionMatchesAdvancedSearch(candidate, advancedSearch)) return false;
@@ -1134,7 +1219,7 @@ export function MonthlyView({
         matchesAllFilters(tx) || debitDetails.some((detail) => matchesAllFilters(detail, true))
       );
     },
-    [advancedSearch, categoryFilter, effectiveCategoryMain, expenseScope, fallbackDebitDetails, fixedExpenseKeys, hasAdvancedSearch, normalizedSearchQuery, todoOnly, todoTransactionIds, transactionNotes]
+    [advancedSearch, categoryFilter, effectiveCategoryMain, expenseScope, fallbackDebitDetails, fixedExpenseKeys, hasAdvancedSearch, highlightLevelFilter, isNewMerchantTransaction, matchesHighlightLevel, newMerchantsOnly, normalizedSearchQuery, todoOnly, todoTransactionIds, transactionNotes]
   );
   const toggleCategoryInCalculation = useCallback((key: string) => {
     setExcludedCategories((prev) => {
@@ -1160,6 +1245,8 @@ export function MonthlyView({
       const all = tx.detailTransactions?.length ? tx.detailTransactions : fallbackDebitDetails.get(tx.id) ?? [];
       return all.filter((detail) => {
         if (todoOnly && !todoTransactionIds.has(detail.id)) return false;
+        if (newMerchantsOnly && !isNewMerchantTransaction(detail)) return false;
+        if (highlightLevelFilter && !matchesHighlightLevel(detail, highlightLevelFilter)) return false;
         if (categoryFilter && effectiveCategoryMain(detail) !== categoryFilter) return false;
         if (!isInExpenseScope(detail, expenseScope, fixedExpenseKeys)) return false;
         if (cardFilter && !matchesCardFilter(detail, cardFilter)) return false;
@@ -1179,6 +1266,10 @@ export function MonthlyView({
       fallbackDebitDetails,
       fixedExpenseKeys,
       hasAdvancedSearch,
+      highlightLevelFilter,
+      isNewMerchantTransaction,
+      matchesHighlightLevel,
+      newMerchantsOnly,
       normalizedSearchQuery,
       todoOnly,
       todoTransactionIds,
@@ -1318,6 +1409,8 @@ export function MonthlyView({
     setAdvancedSearch(EMPTY_ADVANCED_SEARCH);
     setExpenseScope("all");
     setTodoOnly(false);
+    setNewMerchantsOnly(false);
+    setHighlightLevelFilter(null);
     setSaveSearchOpen(false);
     setSaveSearchName("");
   }, []);
@@ -1521,6 +1614,17 @@ export function MonthlyView({
           <span>לטיפול</span>
           {activeTodoCount > 0 && <span className="todo-filter-count">{activeTodoCount}</span>}
         </button>
+        <button
+          type="button"
+          className={`new-merchants-filter-button ${newMerchantsOnly ? "active" : ""} ${newMerchantCount > 0 ? "has-items" : ""}`}
+          aria-pressed={newMerchantsOnly}
+          onClick={() => setNewMerchantsOnly((current) => !current)}
+          title={newMerchantsOnly ? "הצגת כל העסקאות" : "סינון עסקאות מבתי עסק שלא הופיעו בעבר כלל"}
+        >
+          <SparkleIcon />
+          <span>עסקאות חדשות</span>
+          {newMerchantCount > 0 && <span className="new-merchants-filter-count">{newMerchantCount}</span>}
+        </button>
         <span className="period-hint">{expenseScopeLabel(expenseScope)}</span>
       </div>
 
@@ -1651,17 +1755,6 @@ export function MonthlyView({
           </span>
           <span className="stat-hint">{cardFilter ? "זיכויים פחות עסקאות בכרטיס" : "הכנסות לעו״ש פחות יציאות אמיתיות מהעו״ש"}</span>
         </div>
-        <div className={bankBalance ? "stat-tile highlight" : "stat-tile"}>
-          <span className="stat-label">יתרה צפויה בבנק</span>
-          <span className={`stat-value ${bankBalance && bankBalance.balance < 0 ? "net-negative" : "net-positive"}`}>
-            {bankBalance ? formatILSWhole(bankBalance.balance) : "—"}
-          </span>
-          <span className="stat-hint">
-            {bankBalance
-              ? reflectedPendingHint ?? `מהבנק, נכון ל-${bankBalance.date.slice(8, 10)}.${bankBalance.date.slice(5, 7)}`
-              : "לא זמין במצב הדגמה"}
-          </span>
-        </div>
         <div className="stat-tile">
           <span className="stat-label">יתרה רשומה בסוף התקופה</span>
           <span className={`stat-value ${balanceAtPeriodEnd !== null && balanceAtPeriodEnd < 0 ? "net-negative" : ""}`}>
@@ -1669,9 +1762,10 @@ export function MonthlyView({
           </span>
           <span className="stat-hint">
             {balanceAtPeriodStart !== null
-              ? `תחילת תקופה: ${formatILS(balanceAtPeriodStart)}${bankBalance?.bookedDate ? ` · לפי יתרה סגורה ל-${bankBalance.bookedDate.slice(8, 10)}.${bankBalance.bookedDate.slice(5, 7)}` : ""}`
+              ? `תחילת תקופה: ${formatILS(balanceAtPeriodStart)}${bankBalance?.bookedDate ? ` · נכון ל-${bankBalance.bookedDate.slice(8, 10)}.${bankBalance.bookedDate.slice(5, 7)}` : ""}`
               : "מחושבת מהיתרה הנוכחית ותנועות הבנק"}
           </span>
+          {reflectedPendingHint && <span className="stat-hint">{reflectedPendingHint}</span>}
         </div>
         <button
           type="button"
@@ -1679,8 +1773,8 @@ export function MonthlyView({
           onClick={() => setPendingDetailsOpen((open) => !open)}
           aria-expanded={pendingDetailsOpen}
         >
-          <span className="stat-label">חיובים עתידיים מאושרים ⏳</span>
-          <span className="stat-value">{formatILS(pendingTotal)}</span>
+          <span className="stat-label">חיובים עתידיים מאושרים</span>
+          <span className="stat-value">{formatILSWhole(pendingTotal)}</span>
           <span className="stat-hint">
             {confirmedPendingCard.length === 0
               ? "אין חיובים מאושרים"
@@ -1909,13 +2003,61 @@ export function MonthlyView({
           <h2>
             {todoOnly ? "עסקאות לטיפול" : categoryFilter ? "תנועות בקטגוריה" : cardFilter ? "עסקאות בכרטיס" : "תנועות חשבון בפועל"}
             {todoOnly && <span className="filter-tag"> · לטיפול ({activeTodoCount})</span>}
+            {newMerchantsOnly && <span className="filter-tag"> · עסקאות חדשות</span>}
+            {highlightLevelFilter === "medium" && (
+              <span className="filter-tag">
+                {" · "}
+                {highHighlightThreshold > mediumHighlightThreshold
+                  ? `${formatILSWhole(mediumHighlightThreshold)}–${formatILSWhole(highHighlightThreshold)}`
+                  : `מעל ${formatILSWhole(mediumHighlightThreshold)}`}
+              </span>
+            )}
+            {highlightLevelFilter === "high" && <span className="filter-tag"> · מעל {formatILSWhole(highHighlightThreshold)}</span>}
             {categoryFilter && <span className="filter-tag"> · {categoryLabel(categoryFilter)}</span>}
             {cardFilter && <span className="filter-tag"> · כרטיס {cardFilter}</span>}
             {hasActiveSearch && <span className="filter-tag"> · "{visibleSearchQuery}"</span>}
             {hasAdvancedSearch && <span className="filter-tag"> · {advancedFilterLabel}</span>}
             {expenseScope !== "all" && <span className="filter-tag"> · {expenseScopeLabel(expenseScope)}</span>}
           </h2>
-          {(todoOnly || categoryFilter || cardFilter || hasAnySearch || expenseScope !== "all") && (
+          {(mediumHighlightThreshold > 0 || highHighlightThreshold > 0) && (
+            <div className="highlight-tier-summary" role="group" aria-label="סיכום וסינון לפי ספי הדגשה">
+              {mediumHighlightThreshold > 0 && (
+                <button
+                  type="button"
+                  className={`highlight-tier-pill level-1 ${highlightLevelFilter === "medium" ? "active" : ""}`}
+                  aria-pressed={highlightLevelFilter === "medium"}
+                  onClick={() => setHighlightLevelFilter((current) => (current === "medium" ? null : "medium"))}
+                  title={
+                    highHighlightThreshold > mediumHighlightThreshold
+                      ? `סינון עסקאות מ־${formatILSWhole(mediumHighlightThreshold)} ועד ${formatILSWhole(highHighlightThreshold)} (לא כולל)`
+                      : `סינון עסקאות מעל ${formatILSWhole(mediumHighlightThreshold)}`
+                  }
+                >
+                  <span>
+                    {highHighlightThreshold > mediumHighlightThreshold
+                      ? `${formatILSWhole(mediumHighlightThreshold)}–${formatILSWhole(highHighlightThreshold)}:`
+                      : `מעל ${formatILSWhole(mediumHighlightThreshold)}:`}
+                  </span>
+                  <strong>{highlightTierSummary.medium.count}</strong>
+                  <span className="highlight-tier-total">({formatILSWhole(highlightTierSummary.medium.total)})</span>
+                </button>
+              )}
+              {highHighlightThreshold > 0 && (
+                <button
+                  type="button"
+                  className={`highlight-tier-pill level-2 ${highlightLevelFilter === "high" ? "active" : ""}`}
+                  aria-pressed={highlightLevelFilter === "high"}
+                  onClick={() => setHighlightLevelFilter((current) => (current === "high" ? null : "high"))}
+                  title={`סינון עסקאות מעל ${formatILSWhole(highHighlightThreshold)}`}
+                >
+                  <span>מעל {formatILSWhole(highHighlightThreshold)}:</span>
+                  <strong>{highlightTierSummary.high.count}</strong>
+                  <span className="highlight-tier-total">({formatILSWhole(highlightTierSummary.high.total)})</span>
+                </button>
+              )}
+            </div>
+          )}
+          {(todoOnly || newMerchantsOnly || highlightLevelFilter || categoryFilter || cardFilter || hasAnySearch || expenseScope !== "all") && (
             <div className="detail-header-actions">
               {saveSearchOpen ? (
                 <form
@@ -2104,6 +2246,8 @@ export function MonthlyView({
                 const canExpandDebit = isCardDebit(tx) && debitDetails.length > 1;
                 const isExpandedBySearch = canExpandDebit && (
                   todoOnly ||
+                  newMerchantsOnly ||
+                  Boolean(highlightLevelFilter) ||
                   detailMatchesSearch(
                     debitDetails,
                     normalizedSearchQuery,

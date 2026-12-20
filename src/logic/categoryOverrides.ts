@@ -136,12 +136,33 @@ const RECURRING_MERCHANT_PATTERNS = [
   "chatgpt",
 ];
 
-const BRAND_MATCH_TOKENS = ["spotify", "ספוטיפיי", "netflix", "נטפליקס", "openai", "chatgpt", "icloud"];
-const COMPACT_BRAND_MATCH_TOKENS = BRAND_MATCH_TOKENS.map((brand) =>
-  brand
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, "")
-);
+const BRAND_ALIAS_GROUPS: ReadonlyArray<readonly [string, readonly string[]]> = [
+  ["spotify", ["spotify", "ספוטיפיי"]],
+  ["netflix", ["netflix", "נטפליקס"]],
+  ["openai", ["openai"]],
+  ["chatgpt", ["chatgpt"]],
+  ["icloud", ["icloud"]],
+  ["carrefour", ["carrefour", "קרפור"]],
+  ["wolt", ["wolt", "וולט"]],
+  ["shufersal", ["shufersal", "שופרסל"]],
+  ["superpharm", ["superpharm", "סופרפארם"]],
+  ["ramilevy", ["ramilevy", "רמילוי"]],
+  ["victory", ["victory", "ויקטורי"]],
+  ["tivtaam", ["tivtaam", "טיבטעם"]],
+  ["ikea", ["ikea", "איקאה"]],
+  ["zara", ["zara", "זארה"]],
+  ["amazon", ["amazon", "אמזון"]],
+  ["aliexpress", ["aliexpress", "עליאקספרס"]],
+  ["temu", ["temu", "טמו"]],
+  ["booking", ["booking", "בוקינג"]],
+  ["airbnb", ["airbnb", "איירביאנבי"]],
+  ["mcdonalds", ["mcdonalds", "מקדונלדס"]],
+  ["uber", ["uber", "אובר"]],
+];
+const COMPACT_BRAND_ALIAS_GROUPS = BRAND_ALIAS_GROUPS.map(([canonical, aliases]) => ({
+  canonical,
+  aliases: aliases.map((alias) => alias.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "")),
+}));
 const GENERIC_MERCHANT_TOKENS = new Set([
   "paypal",
   "paybox",
@@ -265,7 +286,9 @@ function merchantMatchFeatures(merchant: string): MerchantMatchFeatures {
   if (cached) return cached;
   const compact = normalized.replace(/\s+/g, "");
   const tokens = meaningfulMerchantTokens(normalized);
-  const brands = COMPACT_BRAND_MATCH_TOKENS.filter((brand) => compact.includes(brand));
+  const brands = COMPACT_BRAND_ALIAS_GROUPS
+    .filter(({ aliases }) => aliases.some((alias) => compact.includes(alias)))
+    .map(({ canonical }) => canonical);
   const features = {
     normalized,
     compact,
@@ -402,7 +425,7 @@ function addContainedCompactCandidates<T>(
   }
 }
 
-function createMerchantMatcher<T extends { merchant: string }>(candidates: T[]): MerchantMatcher<T> {
+export function createMerchantMatcher<T extends { merchant: string }>(candidates: T[]): MerchantMatcher<T> {
   if (candidates.length === 0) return () => undefined;
   const prepared = candidates.map((candidate, order) => ({
     candidate,
