@@ -1,5 +1,7 @@
 import type { Dispatch, SetStateAction } from "react";
 import type { SavedSearch } from "../api/preferences";
+import { useBodyScrollLock } from "../hooks/useBodyScrollLock";
+import { useDraggableModal } from "../hooks/useDraggableModal";
 import { DeleteNoteIcon, SaveNoteIcon } from "./TransactionDetailsPanel";
 
 export type AdvancedSearchDateMode = "none" | "range" | "months";
@@ -67,6 +69,8 @@ export function AdvancedSearchModal({
   onApply: (filters: AdvancedSearchFilters) => void;
   onClose: () => void;
 }) {
+  useBodyScrollLock();
+  const { modalRef, modalStyle, isDragging, dragHandleProps } = useDraggableModal();
   return (
     <div
       className="modal-backdrop"
@@ -76,12 +80,14 @@ export function AdvancedSearchModal({
       }}
     >
       <section
-        className="settings-modal advanced-search-modal"
+        ref={modalRef}
+        style={modalStyle}
+        className={`settings-modal advanced-search-modal${isDragging ? " is-dragging" : ""}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby="advanced-search-title"
       >
-        <div className="settings-header">
+        <div className="settings-header" {...dragHandleProps}>
           <h2 id="advanced-search-title">סינון חיפוש</h2>
           <button
             type="button"

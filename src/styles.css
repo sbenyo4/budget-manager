@@ -35,6 +35,10 @@
   --cat-7: #e87ba4;
   --cat-8: #eb6834;
   --cat-other: #898781;
+  --scrollbar-thumb: rgba(11, 11, 11, 0.16);
+  --scrollbar-thumb-hover: rgba(11, 11, 11, 0.3);
+  --scrollbar-thumb-active: rgba(11, 11, 11, 0.42);
+  --scrollbar-track: transparent;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -73,6 +77,10 @@
     --cat-7: #d55181;
     --cat-8: #d95926;
     --cat-other: #898781;
+    --scrollbar-thumb: rgba(255, 255, 255, 0.18);
+    --scrollbar-thumb-hover: rgba(255, 255, 255, 0.32);
+    --scrollbar-thumb-active: rgba(255, 255, 255, 0.44);
+    --scrollbar-track: transparent;
   }
 }
 
@@ -111,6 +119,10 @@ html[data-theme="light"] {
   --cat-7: #e87ba4;
   --cat-8: #eb6834;
   --cat-other: #898781;
+  --scrollbar-thumb: rgba(11, 11, 11, 0.16);
+  --scrollbar-thumb-hover: rgba(11, 11, 11, 0.3);
+  --scrollbar-thumb-active: rgba(11, 11, 11, 0.42);
+  --scrollbar-track: transparent;
 }
 
 html[data-theme="dark"] {
@@ -148,10 +160,60 @@ html[data-theme="dark"] {
   --cat-7: #d55181;
   --cat-8: #d95926;
   --cat-other: #898781;
+  --scrollbar-thumb: rgba(255, 255, 255, 0.18);
+  --scrollbar-thumb-hover: rgba(255, 255, 255, 0.32);
+  --scrollbar-thumb-active: rgba(255, 255, 255, 0.44);
+  --scrollbar-track: transparent;
 }
 
 * {
   box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html,
+  .settings-modal {
+    scroll-behavior: auto;
+  }
+}
+
+*::-webkit-scrollbar {
+  width: 9px;
+  height: 9px;
+}
+
+*::-webkit-scrollbar-track {
+  background: var(--scrollbar-track);
+}
+
+*::-webkit-scrollbar-thumb {
+  background-color: var(--scrollbar-thumb);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background-color: var(--scrollbar-thumb-hover);
+}
+
+*::-webkit-scrollbar-thumb:active {
+  background-color: var(--scrollbar-thumb-active);
+}
+
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  }
 }
 
 body {
@@ -657,7 +719,6 @@ h1 {
   gap: 8px;
   margin-bottom: 12px;
   overflow-x: auto;
-  scrollbar-width: thin;
 }
 
 .pending-month-summary-item {
@@ -1129,6 +1190,13 @@ h1 {
   border-color: var(--text-muted);
 }
 
+html.modal-open,
+body.modal-open,
+html:has(.modal-backdrop),
+body:has(.modal-backdrop) {
+  overflow: hidden;
+}
+
 .modal-backdrop {
   position: fixed;
   inset: 0;
@@ -1137,18 +1205,26 @@ h1 {
   place-items: center;
   padding: 18px;
   background: rgba(0, 0, 0, 0.38);
+  overscroll-behavior: contain;
 }
 
 .settings-modal {
   width: min(100%, 520px);
   max-height: min(720px, calc(100vh - 36px));
   overflow: auto;
+  overscroll-behavior: contain;
+  scroll-behavior: smooth;
   direction: ltr;
   background: var(--surface-1);
   border: 1px solid var(--border);
   border-radius: 12px;
   padding: 18px;
   box-shadow: 0 18px 60px rgba(0, 0, 0, 0.22);
+}
+
+.settings-modal.is-dragging {
+  user-select: none;
+  box-shadow: 0 24px 72px rgba(0, 0, 0, 0.28);
 }
 
 .settings-modal > * {
@@ -1161,6 +1237,13 @@ h1 {
   justify-content: space-between;
   gap: 12px;
   margin-bottom: 14px;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+
+.settings-modal.is-dragging .settings-header {
+  cursor: grabbing;
 }
 
 .settings-header h2 {

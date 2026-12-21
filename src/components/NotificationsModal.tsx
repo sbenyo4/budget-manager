@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
+import { useBodyScrollLock } from "../hooks/useBodyScrollLock";
+import { useDraggableModal } from "../hooks/useDraggableModal";
 import { suggestMerchantsFromHistory, type PopupAlert } from "../logic/popupAlerts";
 import { formatILS } from "./format";
 import { DeleteNoteIcon, SaveNoteIcon } from "./TransactionDetailsPanel";
@@ -37,6 +39,8 @@ export function NotificationsModal({
   onRemoveWatchedMerchant: (merchant: string) => void;
   onClose: () => void;
 }) {
+  useBodyScrollLock();
+  const { modalRef, modalStyle, isDragging, dragHandleProps } = useDraggableModal();
   const [tab, setTab] = useState<"pending" | "watched" | "approved">(alerts.length > 0 ? "pending" : "watched");
   const [newWatchDraft, setNewWatchDraft] = useState("");
   const merchantSuggestions = useMemo(
@@ -64,12 +68,14 @@ export function NotificationsModal({
       }}
     >
       <section
-        className="settings-modal notifications-modal"
+        ref={modalRef}
+        style={modalStyle}
+        className={`settings-modal notifications-modal${isDragging ? " is-dragging" : ""}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby="notifications-modal-title"
       >
-        <div className="settings-header">
+        <div className="settings-header" {...dragHandleProps}>
           <div className="notifications-header-title">
             <BellIcon className="notifications-title-icon" />
             <h2 id="notifications-modal-title">התראות עסקאות</h2>

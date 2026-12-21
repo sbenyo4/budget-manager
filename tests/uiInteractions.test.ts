@@ -6,6 +6,7 @@ import { emptyPreferences } from "../src/api/preferences.ts";
 import { MonthlyView } from "../src/components/MonthlyView.tsx";
 import { AIAnalysisView } from "../src/components/AIAnalysisView.tsx";
 import { NotificationsModal } from "../src/components/NotificationsModal.tsx";
+import { AdvancedSearchModal, EMPTY_ADVANCED_SEARCH } from "../src/components/AdvancedSearchModal.tsx";
 import { transactionHighlightClass } from "../src/components/transactionHighlight.ts";
 import { canonicalWatchedMerchant, detectPopupAlerts, suggestMerchantsFromHistory } from "../src/logic/popupAlerts.ts";
 import { buildTopMerchants } from "../src/logic/topMerchants.ts";
@@ -805,6 +806,114 @@ test("buildTopMerchants groups recurring merchants, sums totals, and supports so
     assert.ok(view.getByText("AMAZON PRIME*OX0RR7JQ3"));
     await user.click(view.getByRole("button", { name: "סכום כולל" }));
     assert.equal(currentSort, "total");
+  } finally {
+    cleanup();
+    restoreDom();
+  }
+});
+
+test("open modals lock background page scroll and restore it when the last modal closes", async () => {
+  const restoreDom = installDom();
+  const { cleanup, render } = await import("@testing-library/react");
+
+  try {
+    assert.equal(document.documentElement.style.overflow, "");
+    assert.equal(document.body.style.overflow, "");
+    assert.equal(document.body.classList.contains("modal-open"), false);
+
+    const first = render(
+      createElement(NotificationsModal, {
+        alerts: [],
+        watchedMerchants: [],
+        onApproveAlert: () => undefined,
+        onApproveAllAlerts: () => undefined,
+        onKeepWatchingAlert: () => undefined,
+        onAddWatchedMerchant: () => undefined,
+        onRemoveWatchedMerchant: () => undefined,
+        onClose: () => undefined,
+      })
+    );
+
+    assert.equal(document.documentElement.style.overflow, "hidden");
+    assert.equal(document.body.style.overflow, "hidden");
+    assert.equal(document.documentElement.classList.contains("modal-open"), true);
+    assert.equal(document.body.classList.contains("modal-open"), true);
+
+    const second = render(
+      createElement(AdvancedSearchModal, {
+        draft: EMPTY_ADVANCED_SEARCH,
+        setDraft: () => undefined,
+        saveName: "",
+        setSaveName: () => undefined,
+        savedSearches: [],
+        isSavedSearchActive: () => false,
+        savedSearchSummary: () => "",
+        onApplySavedSearch: () => undefined,
+        onDeleteSavedSearch: () => undefined,
+        onSaveAndApply: () => undefined,
+        onApply: () => undefined,
+        onClose: () => undefined,
+      })
+    );
+
+    first.unmount();
+    assert.equal(document.documentElement.style.overflow, "hidden");
+    assert.equal(document.body.style.overflow, "hidden");
+    assert.equal(document.body.classList.contains("modal-open"), true);
+
+    second.unmount();
+    assert.equal(document.documentElement.style.overflow, "");
+    assert.equal(document.body.style.overflow, "");
+    assert.equal(document.documentElement.classList.contains("modal-open"), false);
+    assert.equal(document.body.classList.contains("modal-open"), false);
+  } finally {
+    cleanup();
+    restoreDom();
+  }
+});
+
+test("modals can be dragged by their header, ignore close button drags, and re-center on double click", async () => {
+  const restoreDom = installDom();
+  const { cleanup, fireEvent, render } = await import("@testing-library/react");
+
+  try {
+    const view = render(
+      createElement(NotificationsModal, {
+        alerts: [],
+        watchedMerchants: [],
+        onApproveAlert: () => undefined,
+        onApproveAllAlerts: () => undefined,
+        onKeepWatchingAlert: () => undefined,
+        onAddWatchedMerchant: () => undefined,
+        onRemoveWatchedMerchant: () => undefined,
+        onClose: () => undefined,
+      })
+    );
+
+    const dialog = view.getByRole("dialog") as HTMLElement;
+    const header = dialog.querySelector(".settings-header") as HTMLElement;
+    const closeBtn = view.getByRole("button", { name: "סגירת חלון ההתראות" });
+
+    assert.equal(dialog.style.transform, "");
+
+    // Dragging from the close button must not start a drag
+    fireEvent.pointerDown(closeBtn, { pointerId: 1, pointerType: "mouse", button: 0, clientX: 200, clientY: 100 });
+    assert.equal(dialog.classList.contains("is-dragging"), false);
+
+    // Dragging from the header moves the modal
+    fireEvent.pointerDown(header, { pointerId: 1, pointerType: "mouse", button: 0, clientX: 200, clientY: 100 });
+    assert.equal(dialog.classList.contains("is-dragging"), true);
+
+    fireEvent.pointerMove(window, { pointerId: 1, pointerType: "mouse", clientX: 280, clientY: 145 });
+    assert.equal(dialog.style.transform, "translate3d(80px, 45px, 0)");
+
+    fireEvent.pointerUp(window, { pointerId: 1, pointerType: "mouse", clientX: 280, clientY: 145 });
+    assert.equal(dialog.classList.contains("is-dragging"), false);
+    assert.equal(dialog.style.transform, "translate3d(80px, 45px, 0)");
+
+    // Double-clicking the header resets position to center
+    fireEvent.doubleClick(header);
+    assert.equal(dialog.style.transform, "");
   } finally {
     cleanup();
     restoreDom();

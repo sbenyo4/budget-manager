@@ -33,6 +33,8 @@ const TrendsView = lazy(() => import("./components/TrendsView").then((m) => ({ d
 const AlertsView = lazy(() => import("./components/AlertsView").then((m) => ({ default: m.AlertsView })));
 const AIAnalysisView = lazy(() => import("./components/AIAnalysisView").then((m) => ({ default: m.AIAnalysisView })));
 import { useAutoLogout } from "./hooks/useAutoLogout";
+import { useBodyScrollLock } from "./hooks/useBodyScrollLock";
+import { useDraggableModal } from "./hooks/useDraggableModal";
 import { markPerformanceInteraction } from "./logic/performanceMetrics";
 import { futureDataEndIso } from "./logic/dateRange";
 import {
@@ -1060,6 +1062,8 @@ function ServiceSettingsModal({
   ) => Promise<void>;
   onResetAlerts: () => Promise<void>;
 }) {
+  useBodyScrollLock();
+  const { modalRef, modalStyle, isDragging, dragHandleProps } = useDraggableModal();
   const [draft, setDraft] = useState<ServiceSettings>(settings);
   const [highAmountThreshold, setHighAmountThreshold] = useState(String(preferences.highAmountThreshold));
   const [mediumHighlightThreshold, setMediumHighlightThreshold] = useState(String(preferences.mediumHighlightThreshold));
@@ -1227,8 +1231,15 @@ function ServiceSettingsModal({
 
   return (
     <div className="modal-backdrop" role="presentation">
-      <section className="settings-modal" role="dialog" aria-modal="true" aria-labelledby="service-settings-title">
-        <div className="settings-header">
+      <section
+        ref={modalRef}
+        style={modalStyle}
+        className={`settings-modal${isDragging ? " is-dragging" : ""}`}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="service-settings-title"
+      >
+        <div className="settings-header" {...dragHandleProps}>
           <h2 id="service-settings-title">הגדרות שירותים</h2>
           <button className="icon-button" type="button" aria-label="סגירה" onClick={onClose}>
             ×
