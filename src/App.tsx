@@ -14,6 +14,7 @@ import {
   patchServiceSettings,
   getPinStatus,
   loadAIModels,
+  lockPin,
   setupPin,
   verifyPin,
   type AuthUser,
@@ -53,6 +54,7 @@ type SettingsPreferences = Pick<
   | "householdBirthDate"
   | "householdAge"
   | "householdSize"
+  | "autoPinLockMinutes"
   | "autoLogoutMinutes"
 >;
 
@@ -135,6 +137,7 @@ function changedPreferences(previous: BudgetPreferences, next: BudgetPreferences
   if (previous.householdBirthDate !== next.householdBirthDate) patch.householdBirthDate = next.householdBirthDate;
   if (previous.householdAge !== next.householdAge) patch.householdAge = next.householdAge;
   if (previous.householdSize !== next.householdSize) patch.householdSize = next.householdSize;
+  if (previous.autoPinLockMinutes !== next.autoPinLockMinutes) patch.autoPinLockMinutes = next.autoPinLockMinutes;
   if (previous.autoLogoutMinutes !== next.autoLogoutMinutes) patch.autoLogoutMinutes = next.autoLogoutMinutes;
   if (previous.theme !== next.theme) patch.theme = next.theme;
   if (JSON.stringify(previous.sectionOverrides) !== JSON.stringify(next.sectionOverrides)) {
@@ -486,7 +489,21 @@ function BudgetApp() {
     request.catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)));
   }, []);
 
-  useAutoLogout(Boolean(user), preferences.autoLogoutMinutes, handleLogout);
+  const handlePinLock = useCallback(() => {
+    setSettingsOpen(false);
+    setNotificationsOpen(false);
+    setPinGate("locked");
+    lockPin().catch(() => undefined);
+  }, []);
+
+  useAutoLogout({
+    enabled: Boolean(user),
+    pinLockEnabled: Boolean(user) && pinGate === "unlocked",
+    pinLockMinutes: preferences.autoPinLockMinutes,
+    logoutMinutes: preferences.autoLogoutMinutes,
+    onPinLock: handlePinLock,
+    onLogout: handleLogout,
+  });
 
   const handleServiceSettingsSave = useCallback((
     settings: ServiceSettings,
@@ -1052,6 +1069,7 @@ function ServiceSettingsModal({
   );
   const [householdBirthDate, setHouseholdBirthDate] = useState(preferences.householdBirthDate ?? "");
   const [householdSize, setHouseholdSize] = useState(preferences.householdSize ? String(preferences.householdSize) : "");
+  const [autoPinLockMinutes, setAutoPinLockMinutes] = useState(String(preferences.autoPinLockMinutes));
   const [autoLogoutMinutes, setAutoLogoutMinutes] = useState(String(preferences.autoLogoutMinutes));
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
@@ -1073,8 +1091,10 @@ function ServiceSettingsModal({
     setHighCheckingBalanceThreshold(String(preferences.highCheckingBalanceThreshold));
     setHouseholdBirthDate(preferences.householdBirthDate ?? "");
     setHouseholdSize(preferences.householdSize ? String(preferences.householdSize) : "");
+    setAutoPinLockMinutes(String(preferences.autoPinLockMinutes));
     setAutoLogoutMinutes(String(preferences.autoLogoutMinutes));
   }, [
+    preferences.autoPinLockMinutes,
     preferences.autoLogoutMinutes,
     preferences.highAmountThreshold,
     preferences.mediumHighlightThreshold,
@@ -1169,6 +1189,7 @@ function ServiceSettingsModal({
     const highThreshold = Number(highHighlightThreshold);
     const checkingBalanceThreshold = Number(highCheckingBalanceThreshold);
     const size = Number(householdSize);
+    const pinLockMinutes = Number(autoPinLockMinutes);
     const logoutMinutes = Number(autoLogoutMinutes);
     const birthDate = householdBirthDate || null;
     const age = birthDate ? calculateAgeFromBirthDate(birthDate) : preferences.householdAge;
@@ -1183,8 +1204,10 @@ function ServiceSettingsModal({
       householdBirthDate: birthDate,
       householdAge: age,
       householdSize: Number.isFinite(size) && size > 0 ? size : null,
+      autoPinLockMinutes:
+        Number.isInteger(pinLockMinutes) && pinLockMinutes >= 1 && pinLockMinutes <= 1_440 ? pinLockMinutes : 5,
       autoLogoutMinutes:
-        Number.isInteger(logoutMinutes) && logoutMinutes >= 1 && logoutMinutes <= 1_440 ? logoutMinutes : 5,
+        Number.isInteger(logoutMinutes) && logoutMinutes >= 1 && logoutMinutes <= 1_440 ? logoutMinutes : 10,
     })
       .catch((err: unknown) => setMessage(err instanceof Error ? err.message : String(err)))
       .finally(() => setSaving(false));
@@ -1393,7 +1416,19 @@ function ServiceSettingsModal({
               />
             </label>
             <label>
-              התנתקות אוטומטית לאחר חוסר פעילות (דקות)
+              נעילת PIN לאחר חוסר פעילות (דקות)
+              <input
+                dir="ltr"
+                type="number"
+                min="1"
+                max="1440"
+                step="1"
+                value={autoPinLockMinutes}
+                onChange={(event) => setAutoPinLockMinutes(event.target.value)}
+              />
+            </label>
+            <label>
+              התנתקות מלאה לאחר חוסר פעילות (דקות)
               <input
                 dir="ltr"
                 type="number"

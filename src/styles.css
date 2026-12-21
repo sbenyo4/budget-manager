@@ -3122,6 +3122,19 @@ h1 {
   gap: 6px;
 }
 
+.saved-searches-bar .saved-search-select-control {
+  margin-inline-start: auto;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-1);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
 .saved-search-chip {
   display: inline-flex;
   align-items: center;
@@ -4844,4 +4857,247 @@ h1 {
 .not-charged-amount small {
   font-size: 0.72rem;
   font-weight: 500;
+}
+
+.donut-tabbed-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.donut-card-tabs {
+  margin-bottom: 12px;
+  align-self: flex-start;
+}
+
+.donut-tabbed-card > .donut-card {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.donut-tabbed-card > .donut-card > h3 {
+  display: none;
+}
+
+.top-merchants-card {
+  margin-bottom: 18px;
+}
+
+.top-merchants-card.compact {
+  margin-bottom: 0;
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+.top-merchants-card.compact .top-merchants-header {
+  margin-bottom: 8px;
+}
+
+.top-merchants-card.compact .top-merchants-subtitle {
+  margin-top: 0;
+}
+
+.top-merchants-scroll-host {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 220px;
+}
+
+.top-merchants-compact-list {
+  position: absolute;
+  inset: 0;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  overflow-y: auto;
+  padding-inline-end: 4px;
+}
+
+.top-merchant-compact-item {
+  border-radius: 8px;
+}
+
+.top-merchant-compact-row {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 22px 10px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.84rem;
+  text-align: start;
+  cursor: pointer;
+}
+
+.top-merchant-compact-row:hover {
+  background: var(--control-wash);
+}
+
+.top-merchant-compact-item.expanded > .top-merchant-compact-row {
+  background: var(--today-wash);
+}
+
+.top-merchant-compact-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 550;
+}
+
+.top-merchant-compact-count {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--control-wash);
+  color: var(--text-secondary);
+  font-size: 0.74rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.top-merchant-compact-total {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.top-merchant-tx-list.compact {
+  margin: 4px 0 6px;
+  padding: 6px 10px;
+}
+
+.top-merchants-header {
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.top-merchants-subtitle {
+  margin: 4px 0 0;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+.top-merchants-empty {
+  margin: 12px 0 4px;
+  color: var(--text-muted);
+  font-size: 0.88rem;
+}
+
+.top-merchant-rank-col,
+.top-merchant-rank {
+  width: 34px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.top-merchant-row {
+  cursor: pointer;
+}
+
+.top-merchant-row:hover td {
+  background: var(--control-wash);
+}
+
+.top-merchant-row.expanded td {
+  background: var(--today-wash);
+}
+
+.top-merchant-name-cell {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.top-merchant-name-stack {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.top-merchant-name-stack strong {
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.top-merchant-meta {
+  font-size: 0.76rem;
+  color: var(--text-muted);
+}
+
+.top-merchant-count {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.top-merchant-total {
+  white-space: nowrap;
+}
+
+.top-merchant-share {
+  display: inline-block;
+  margin-inline-start: 6px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--control-wash);
+  color: var(--text-secondary);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.top-merchant-details-row td {
+  padding: 0 14px 12px;
+  background: var(--control-wash);
+}
+
+.top-merchant-tx-list {
+  list-style: none;
+  margin: 0;
+  padding: 8px 12px;
+  background: var(--surface-1);
+  border: 1px solid var(--gridline);
+  border-radius: 10px;
+  display: grid;
+  gap: 6px;
+}
+
+.top-merchant-tx-list li {
+  display: grid;
+  grid-template-columns: 74px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+  font-size: 0.82rem;
+}
+
+.top-merchant-tx-date {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.top-merchant-tx-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-secondary);
+}
+
+.top-merchants-footer {
+  display: flex;
+  justify-content: center;
+  margin-top: 12px;
 }

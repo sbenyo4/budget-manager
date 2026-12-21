@@ -22,6 +22,8 @@ import {
 } from "../logic/categoryOverrides";
 import { Donut, type DonutSlice } from "./Donut";
 import { BellIcon } from "./NotificationsModal";
+import { TopMerchantsPanel } from "./TopMerchantsPanel";
+import { buildTopMerchants, type TopMerchantsSort } from "../logic/topMerchants";
 import { canonicalWatchedMerchant } from "../logic/popupAlerts";
 import { formatILS, formatILSWhole, formatSignedILS, todayIso } from "./format";
 import { PowerIcon } from "./PowerIcon";
@@ -658,6 +660,8 @@ export function MonthlyView({
   const [todoOnly, setTodoOnly] = useState(false);
   const [newMerchantsOnly, setNewMerchantsOnly] = useState(false);
   const [highlightLevelFilter, setHighlightLevelFilter] = useState<HighlightLevelFilter>(null);
+  const [topMerchantsSort, setTopMerchantsSort] = useState<TopMerchantsSort>("count");
+  const [secondaryDonutTab, setSecondaryDonutTab] = useState<"income" | "merchants">("income");
   const [categoryViewMode, setCategoryViewMode] = useState<CategoryViewMode>("transactions");
   const normalizedSearchQuery = useMemo(() => activeSearchQuery(searchQuery), [searchQuery]);
   const visibleSearchQuery = visibleSearchTerm(searchQuery);
@@ -1228,6 +1232,39 @@ export function MonthlyView({
     },
     [advancedSearch, categoryFilter, effectiveCategoryMain, expenseScope, fallbackDebitDetails, fixedExpenseKeys, hasAdvancedSearch, highlightLevelFilter, isNewMerchantTransaction, matchesHighlightLevel, newMerchantsOnly, normalizedSearchQuery, todoOnly, todoTransactionIds, transactionNotes]
   );
+  const monthlyTopMerchants = useMemo(() => {
+    const txs = activeBreakdownExpenses.filter((tx) => {
+      if (categoryFilter && effectiveCategoryMain(tx) !== categoryFilter) return false;
+      if (todoOnly && !todoTransactionIds.has(tx.id)) return false;
+      if (newMerchantsOnly && !isNewMerchantTransaction(tx)) return false;
+      if (highlightLevelFilter && !matchesHighlightLevel(tx, highlightLevelFilter)) return false;
+      if (hasAdvancedSearch && !transactionMatchesAdvancedSearch(tx, advancedSearch)) return false;
+      if (
+        normalizedSearchQuery &&
+        !txSelfMatchesSearch(tx, normalizedSearchQuery, effectiveCategoryMain(tx), transactionNotes[tx.id])
+      ) {
+        return false;
+      }
+      return true;
+    });
+    return buildTopMerchants(txs, period ? [period] : [], topMerchantsSort);
+  }, [
+    activeBreakdownExpenses,
+    advancedSearch,
+    categoryFilter,
+    effectiveCategoryMain,
+    hasAdvancedSearch,
+    highlightLevelFilter,
+    isNewMerchantTransaction,
+    matchesHighlightLevel,
+    newMerchantsOnly,
+    normalizedSearchQuery,
+    period,
+    todoOnly,
+    todoTransactionIds,
+    topMerchantsSort,
+    transactionNotes,
+  ]);
   const toggleCategoryInCalculation = useCallback((key: string) => {
     setExcludedCategories((prev) => {
       const next = new Set(prev);
@@ -1548,43 +1585,6 @@ export function MonthlyView({
             </option>
           ))}
         </select>
-        {savedSearches.length > 0 && (
-          <>
-            <label htmlFor="saved-search-select">שמורים:</label>
-            <select
-              id="saved-search-select"
-              className="saved-search-select-control"
-              aria-label="בחירת חיפוש שמור"
-              value={
-                savedSearches.find((saved) =>
-                  savedSearchMatchesState(saved, {
-                    searchQuery,
-                    categoryFilter,
-                    cardFilter,
-                    expenseScope,
-                    advancedSearch,
-                  })
-                )?.id ?? ""
-              }
-              onChange={(event) => {
-                const selectedId = event.target.value;
-                if (!selectedId) {
-                  clearAllFilters();
-                  return;
-                }
-                const found = savedSearches.find((saved) => saved.id === selectedId);
-                if (found) applySavedSearch(found);
-              }}
-            >
-              <option value="">בחירת חיפוש שמור...</option>
-              {savedSearches.map((saved) => (
-                <option key={saved.id} value={saved.id}>
-                  {saved.name}
-                </option>
-              ))}
-            </select>
-          </>
-        )}
         <span className="search-control">
           <label htmlFor="monthly-search">חיפוש:</label>
           <input
@@ -1689,6 +1689,38 @@ export function MonthlyView({
               );
             })}
           </div>
+          <select
+            id="saved-search-select"
+            className="saved-search-select-control"
+            aria-label="בחירת חיפוש שמור"
+            value={
+              savedSearches.find((saved) =>
+                savedSearchMatchesState(saved, {
+                  searchQuery,
+                  categoryFilter,
+                  cardFilter,
+                  expenseScope,
+                  advancedSearch,
+                })
+              )?.id ?? ""
+            }
+            onChange={(event) => {
+              const selectedId = event.target.value;
+              if (!selectedId) {
+                clearAllFilters();
+                return;
+              }
+              const found = savedSearches.find((saved) => saved.id === selectedId);
+              if (found) applySavedSearch(found);
+            }}
+          >
+            <option value="">חיפוש שמור</option>
+            {savedSearches.map((saved) => (
+              <option key={saved.id} value={saved.id}>
+                {saved.name}
+              </option>
+            ))}
+          </select>
         </div>
       )}
 
@@ -2009,14 +2041,47 @@ export function MonthlyView({
           mediumHighlightThreshold={mediumHighlightThreshold}
           highHighlightThreshold={highHighlightThreshold}
         />
-        <Donut
-          title="הכנסות לפי קטגוריה"
-          slices={incomeSlices}
-          selectedKey={categoryFilter}
-          onSelect={setCategoryFilter}
-          mediumHighlightThreshold={mediumHighlightThreshold}
-          highHighlightThreshold={highHighlightThreshold}
-        />
+        <div className="donut-card donut-tabbed-card">
+          <div className="category-view-tabs donut-card-tabs" role="tablist" aria-label="תצוגת צד">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={secondaryDonutTab === "income"}
+              className={secondaryDonutTab === "income" ? "active" : ""}
+              onClick={() => setSecondaryDonutTab("income")}
+            >
+              הכנסות לפי קטגוריה
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={secondaryDonutTab === "merchants"}
+              className={secondaryDonutTab === "merchants" ? "active" : ""}
+              onClick={() => setSecondaryDonutTab("merchants")}
+            >
+              עסקים מובילים ({monthlyTopMerchants.length})
+            </button>
+          </div>
+          {secondaryDonutTab === "income" ? (
+            <Donut
+              title="הכנסות לפי קטגוריה"
+              slices={incomeSlices}
+              selectedKey={categoryFilter}
+              onSelect={setCategoryFilter}
+              mediumHighlightThreshold={mediumHighlightThreshold}
+              highHighlightThreshold={highHighlightThreshold}
+            />
+          ) : (
+            <TopMerchantsPanel
+              merchants={monthlyTopMerchants}
+              sortBy={topMerchantsSort}
+              onSortChange={setTopMerchantsSort}
+              subtitle={categoryFilter ? categoryLabel(categoryFilter) : undefined}
+              compact
+              hideTitle
+            />
+          )}
+        </div>
       </div>
 
       <section className="period-detail">

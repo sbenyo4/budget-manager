@@ -23,6 +23,8 @@ import {
   type TransactionAlert,
 } from "../logic/transactionAlerts";
 import { AlertsView } from "./AlertsView";
+import { TopMerchantsPanel } from "./TopMerchantsPanel";
+import { buildTopMerchants, type TopMerchantsSort } from "../logic/topMerchants";
 import { isBookedBankMovement, pendingBalanceAdjustment } from "../logic/accountBalance";
 
 interface Props {
@@ -365,6 +367,7 @@ export function TrendsView({
   const highAmountThreshold = preferences.highAmountThreshold;
   const [expenseScope, setExpenseScope] = useState<ExpenseScope>("all");
   const [searchQuery, setSearchQuery] = useState("");
+  const [topMerchantsSort, setTopMerchantsSort] = useState<TopMerchantsSort>("count");
   const normalizedSearchQuery = useMemo(() => normalizeSearchText(searchQuery), [searchQuery]);
   const isSearchActive = normalizedSearchQuery.length > 0;
 
@@ -453,6 +456,27 @@ export function TrendsView({
     () => [...allCatTotals.entries()].sort((a, b) => b[1] - a[1]),
     [allCatTotals]
   );
+  const topMerchants = useMemo(() => {
+    const filtered = searchedTransactions.filter((t) => {
+      if (t.type === "income" || !isConsumption(t)) return false;
+      const date = budgetDate(t);
+      if (date < rangeFrom || date > rangeTo) return false;
+      if (excludedCategories.has(t.categoryMain)) return false;
+      if (category && t.categoryMain !== category) return false;
+      return isInExpenseScope(t, expenseScope, fixedExpenseKeys);
+    });
+    return buildTopMerchants(filtered, chosen, topMerchantsSort);
+  }, [
+    category,
+    chosen,
+    excludedCategories,
+    expenseScope,
+    fixedExpenseKeys,
+    rangeFrom,
+    rangeTo,
+    searchedTransactions,
+    topMerchantsSort,
+  ]);
   const categoryOptions = useMemo(() => sortedCategoryTotals.map(([m]) => m), [sortedCategoryTotals]);
   const categoryEditorOptions: CategoryChoice[] = useMemo(
     () => categoryChoices(categoryOptions, sectionOverrides),
@@ -829,6 +853,17 @@ export function TrendsView({
           highHighlightThreshold={preferences.highHighlightThreshold}
         />
       </div>
+
+      <TopMerchantsPanel
+        merchants={topMerchants}
+        sortBy={topMerchantsSort}
+        onSortChange={setTopMerchantsSort}
+        subtitle={
+          category
+            ? `${categoryLabel(category)} · ${n} תקופות`
+            : `${n} תקופות${expenseScope === "all" ? "" : ` · ${expenseScopeLabel(expenseScope)}`}`
+        }
+      />
 
       <div className="chart-card">
         <div className="chart-header">

@@ -5,6 +5,7 @@ import { currentSessionToken, currentUnlockedUser, currentUser, tokenHash } from
 import {
   getPinAttemptState,
   getPinCredential,
+  lockSession,
   recordPinFailure,
   unlockSession,
   upsertPinCredential,
@@ -84,8 +85,14 @@ export default async function handler(req: ApiRequest, res: ApiResponse) {
       return;
     }
 
+    if (req.method === "DELETE") {
+      await lockSession(sessionHash);
+      sendJson(res, 200, { ok: true });
+      return;
+    }
+
     res.statusCode = 405;
-    res.setHeader("Allow", "GET, POST, PUT");
+    res.setHeader("Allow", "GET, POST, PUT, DELETE");
     res.end("Method Not Allowed");
   } catch (err) {
     sendJson(res, 500, { error: err instanceof Error ? err.message : String(err) });

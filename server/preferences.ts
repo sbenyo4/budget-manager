@@ -141,6 +141,7 @@ export function normalizePreferencesPatch(body: Partial<BudgetPreferences>): Par
   const checkingBalanceThreshold = Number(body.highCheckingBalanceThreshold);
   const householdAge = Number(body.householdAge);
   const householdSize = Number(body.householdSize);
+  const autoPinLockMinutes = Number(body.autoPinLockMinutes);
   const autoLogoutMinutes = Number(body.autoLogoutMinutes);
 
   if (body.sectionOverrides && typeof body.sectionOverrides === "object" && !Array.isArray(body.sectionOverrides)) {
@@ -194,6 +195,9 @@ export function normalizePreferencesPatch(body: Partial<BudgetPreferences>): Par
   else if (Number.isInteger(householdAge) && householdAge > 0 && householdAge <= 130) patch.householdAge = householdAge;
   if (body.householdSize === null) patch.householdSize = null;
   else if (Number.isInteger(householdSize) && householdSize > 0 && householdSize <= 100) patch.householdSize = householdSize;
+  if (Number.isInteger(autoPinLockMinutes) && autoPinLockMinutes >= 1 && autoPinLockMinutes <= 1_440) {
+    patch.autoPinLockMinutes = autoPinLockMinutes;
+  }
   if (Number.isInteger(autoLogoutMinutes) && autoLogoutMinutes >= 1 && autoLogoutMinutes <= 1_440) {
     patch.autoLogoutMinutes = autoLogoutMinutes;
   }

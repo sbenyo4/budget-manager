@@ -41,6 +41,7 @@ export interface BudgetPreferences {
   householdBirthDate: string | null;
   householdAge: number | null;
   householdSize: number | null;
+  autoPinLockMinutes: number;
   autoLogoutMinutes: number;
   theme: "light" | "dark";
 }
@@ -78,7 +79,8 @@ export const PREFS_DEFAULT: BudgetPreferences = {
   householdBirthDate: null,
   householdAge: null,
   householdSize: null,
-  autoLogoutMinutes: 5,
+  autoPinLockMinutes: 5,
+  autoLogoutMinutes: 10,
   theme: "light",
 };
 
@@ -284,7 +286,10 @@ async function createGoogleLoginSessionQuery(
   user: AuthUser,
   sessionTokenHash: string,
   expiresAt: number
-): Promise<{ preferences: Pick<BudgetPreferences, "theme" | "autoLogoutMinutes">; hasPin: boolean }> {
+): Promise<{
+  preferences: Pick<BudgetPreferences, "theme" | "autoPinLockMinutes" | "autoLogoutMinutes">;
+  hasPin: boolean;
+}> {
   const rows = (await sql()`
     WITH expired_sessions AS (
       DELETE FROM sessions
@@ -307,6 +312,7 @@ async function createGoogleLoginSessionQuery(
     )
     SELECT
       preferences.data->>'theme' AS theme,
+      preferences.data->>'autoPinLockMinutes' AS "autoPinLockMinutes",
       preferences.data->>'autoLogoutMinutes' AS "autoLogoutMinutes",
       EXISTS (
         SELECT 1
@@ -315,12 +321,22 @@ async function createGoogleLoginSessionQuery(
       ) AS "hasPin"
     FROM created_session
     LEFT JOIN preferences ON preferences.user_id = created_session.user_id
-  `) as Array<{ theme?: string | null; autoLogoutMinutes?: string | null; hasPin: boolean }>;
+  `) as Array<{
+    theme?: string | null;
+    autoPinLockMinutes?: string | null;
+    autoLogoutMinutes?: string | null;
+    hasPin: boolean;
+  }>;
   const row = rows[0];
+  const parsedAutoPinLock = Number(row?.autoPinLockMinutes);
   const parsedAutoLogout = Number(row?.autoLogoutMinutes);
   return {
     preferences: {
       theme: row?.theme === "dark" ? "dark" : PREFS_DEFAULT.theme,
+      autoPinLockMinutes:
+        Number.isInteger(parsedAutoPinLock) && parsedAutoPinLock >= 1 && parsedAutoPinLock <= 1_440
+          ? parsedAutoPinLock
+          : PREFS_DEFAULT.autoPinLockMinutes,
       autoLogoutMinutes:
         Number.isInteger(parsedAutoLogout) && parsedAutoLogout >= 1 && parsedAutoLogout <= 1_440
           ? parsedAutoLogout
@@ -340,7 +356,10 @@ export async function createGoogleLoginSession(
   user: AuthUser,
   sessionTokenHash: string,
   expiresAt: number
-): Promise<{ preferences: Pick<BudgetPreferences, "theme" | "autoLogoutMinutes">; hasPin: boolean }> {
+): Promise<{
+  preferences: Pick<BudgetPreferences, "theme" | "autoPinLockMinutes" | "autoLogoutMinutes">;
+  hasPin: boolean;
+}> {
   try {
     return await createGoogleLoginSessionQuery(user, sessionTokenHash, expiresAt);
   } catch (error) {
@@ -398,6 +417,15 @@ export async function unlockSession(tokenHash: string, userId: string, now: numb
       WHERE user_id = ${userId}
     `,
   ]);
+}
+
+export async function lockSession(tokenHash: string): Promise<void> {
+  await ensureSchema();
+  await sql()`
+    UPDATE sessions
+    SET pin_unlocked_at = NULL
+    WHERE token_hash = ${tokenHash}
+  `;
 }
 
 export async function getPreferences(userId: string): Promise<BudgetPreferences> {

@@ -8,6 +8,8 @@ import { AIAnalysisView } from "../src/components/AIAnalysisView.tsx";
 import { NotificationsModal } from "../src/components/NotificationsModal.tsx";
 import { transactionHighlightClass } from "../src/components/transactionHighlight.ts";
 import { canonicalWatchedMerchant, detectPopupAlerts, suggestMerchantsFromHistory } from "../src/logic/popupAlerts.ts";
+import { buildTopMerchants } from "../src/logic/topMerchants.ts";
+import { TopMerchantsPanel } from "../src/components/TopMerchantsPanel.tsx";
 import type { Transaction } from "../src/types.ts";
 
 function installDom() {
@@ -365,7 +367,7 @@ test("a user can save, select, and delete saved searches across any filter combi
     assert.equal(view.queryByText("Home Store"), null);
 
     await user.click(view.getByRole("button", { name: /ניקוי סינון/ }));
-    assert.ok(view.getByText("Home Store"));
+    assert.ok(view.getAllByText("Home Store").length > 0);
 
     await user.click(view.getByRole("button", { name: "נסיעת עבודה" }));
     assert.ok(view.getByText("Hilton Spark"));
@@ -477,15 +479,15 @@ test("a user can flag transactions to handle, view all flagged items across peri
     assert.deepEqual(currentPreferences.todoTransactionIds, ["july-flagged", "sep-to-flag"]);
 
     await user.click(view.getByRole("button", { name: /^לטיפול/ }));
-    assert.ok(view.getByText("Old Dispute"));
-    assert.ok(view.getByText("Check Subscription"));
+    assert.ok(view.getAllByText("Old Dispute").length > 0);
+    assert.ok(view.getAllByText("Check Subscription").length > 0);
     assert.equal(view.queryByText("Normal Grocery"), null);
 
     const unflagButtons = view.getAllByRole("button", { name: "הסרת סימון לטיפול" });
     await user.click(unflagButtons[0]);
     assert.deepEqual(currentPreferences.todoTransactionIds, ["july-flagged"]);
     assert.equal(view.queryByText("Check Subscription"), null);
-    assert.ok(view.getByText("Old Dispute"));
+    assert.ok(view.getAllByText("Old Dispute").length > 0);
   } finally {
     cleanup();
     restoreDom();
@@ -533,13 +535,13 @@ test("the transactions header summarizes and filters level 1 and level 2 highlig
 
     await user.click(level1Btn);
     assert.equal(view.queryByText("Small Cafe"), null);
-    assert.ok(view.getByText("Medium Shoes"));
+    assert.ok(view.getAllByText("Medium Shoes").length > 0);
     assert.equal(view.queryByText("High Flight"), null);
 
     await user.click(level2Btn);
     assert.equal(view.queryByText("Small Cafe"), null);
     assert.equal(view.queryByText("Medium Shoes"), null);
-    assert.ok(view.getByText("High Flight"));
+    assert.ok(view.getAllByText("High Flight").length > 0);
   } finally {
     cleanup();
     restoreDom();
@@ -620,7 +622,7 @@ test("the new transactions button filters only merchants that never appeared bef
     assert.match(newBtn.textContent ?? "", /1/);
 
     await user.click(newBtn);
-    assert.ok(view.getByText("עמל ומעבר"));
+    assert.ok(view.getAllByText("עמל ומעבר").length > 0);
     assert.equal(view.queryByText("ניצת הדובדבן רמת גן"), null);
   } finally {
     cleanup();
@@ -739,4 +741,72 @@ test("canonicalWatchedMerchant strips per-charge reference codes while preservin
   assert.equal(canonicalWatchedMerchant("AMAZON PRIME*V10ZP4HD3"), "AMAZON PRIME");
   assert.equal(canonicalWatchedMerchant("PAYPAL *TEMU"), "PAYPAL *TEMU");
   assert.equal(canonicalWatchedMerchant("SPARK 800-4357435"), "SPARK");
+});
+
+test("buildTopMerchants groups recurring merchants, sums totals, and supports sorting by count or total", async () => {
+  const restoreDom = installDom();
+  const { cleanup, render } = await import("@testing-library/react");
+  const userEvent = (await import("@testing-library/user-event")).default;
+  const user = userEvent.setup({ document: globalThis.document });
+
+  const periods = [
+    { key: "aug", label: "אוגוסט", from: "2026-08-01", to: "2026-08-31", salaryBased: true },
+    { key: "sep", label: "ספטמבר", from: "2026-09-01", to: "2026-09-30", salaryBased: true },
+  ];
+  const makeTx = (id: string, date: string, merchant: string, amount: number): Transaction => ({
+    id,
+    date,
+    merchant,
+    amount,
+    status: "BOOKED",
+    source: "card",
+    type: "expense",
+    categoryMain: "SHOPPING",
+    categorySub: "OTHER",
+  });
+  const txs = [
+    makeTx("1", "2026-08-05", "AMAZON PRIME*OX0RR7JQ3", 50),
+    makeTx("2", "2026-09-05", "AMAZON PRIME*V10ZP4HD3", 50),
+    makeTx("3", "2026-09-12", "AMAZON PRIME*ABC12345", 50),
+    makeTx("4", "2026-09-10", "IKEA", 450),
+    makeTx("5", "2026-09-15", "IKEA", 450),
+    makeTx("6", "2026-09-11", "Single Purchase", 900),
+    makeTx("7", "2026-09-13", "Tiny Coffee", 20),
+    makeTx("8", "2026-09-14", "Tiny Coffee", 25),
+  ];
+
+  const byCount = buildTopMerchants(txs, periods, "count");
+  assert.equal(byCount.length, 2);
+  assert.equal(byCount[0].merchant, "AMAZON PRIME");
+  assert.equal(byCount[0].count, 3);
+  assert.equal(byCount[0].total, 150);
+  assert.equal(byCount[0].periodCount, 2);
+  assert.equal(byCount[1].merchant, "IKEA");
+  assert.equal(byCount[1].count, 2);
+  assert.equal(byCount[1].total, 900);
+
+  const byTotal = buildTopMerchants(txs, periods, "total");
+  assert.equal(byTotal[0].merchant, "IKEA");
+  assert.equal(byTotal[0].total, 900);
+
+  let currentSort: "count" | "total" = "count";
+  try {
+    const view = render(
+      createElement(TopMerchantsPanel, {
+        merchants: byCount,
+        sortBy: "count",
+        onSortChange: (next) => {
+          currentSort = next;
+        },
+      })
+    );
+    assert.ok(view.getByText("AMAZON PRIME"));
+    await user.click(view.getByText("AMAZON PRIME"));
+    assert.ok(view.getByText("AMAZON PRIME*OX0RR7JQ3"));
+    await user.click(view.getByRole("button", { name: "סכום כולל" }));
+    assert.equal(currentSort, "total");
+  } finally {
+    cleanup();
+    restoreDom();
+  }
 });

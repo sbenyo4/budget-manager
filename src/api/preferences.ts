@@ -41,6 +41,7 @@ export interface BudgetPreferences {
   householdBirthDate: string | null;
   householdAge: number | null;
   householdSize: number | null;
+  autoPinLockMinutes: number;
   autoLogoutMinutes: number;
   theme: "light" | "dark";
 }
@@ -92,7 +93,8 @@ export const emptyPreferences: BudgetPreferences = {
   householdBirthDate: null,
   householdAge: null,
   householdSize: null,
-  autoLogoutMinutes: 5,
+  autoPinLockMinutes: 5,
+  autoLogoutMinutes: 10,
   theme: "light",
 };
 
@@ -182,6 +184,12 @@ function normalizeClientPreferences(value: Partial<BudgetPreferences>): BudgetPr
       value.highHighlightThreshold >= 0
         ? value.highHighlightThreshold
         : emptyPreferences.highHighlightThreshold,
+    autoPinLockMinutes:
+      Number.isInteger(value.autoPinLockMinutes) &&
+      Number(value.autoPinLockMinutes) >= 1 &&
+      Number(value.autoPinLockMinutes) <= 1_440
+        ? Number(value.autoPinLockMinutes)
+        : emptyPreferences.autoPinLockMinutes,
     autoLogoutMinutes:
       Number.isInteger(value.autoLogoutMinutes) &&
       Number(value.autoLogoutMinutes) >= 1 &&
@@ -445,5 +453,11 @@ export function verifyPin(pin: string): Promise<{ ok: boolean }> {
   return apiJson("/api/pin", {
     method: "POST",
     body: JSON.stringify({ pin }),
+  });
+}
+
+export function lockPin(): Promise<{ ok: true }> {
+  return apiJson("/api/pin", {
+    method: "DELETE",
   });
 }

@@ -19,6 +19,7 @@ test("preference normalization rejects malformed nested values and impossible da
     householdBirthDate: "2026-02-31",
     householdAge: 999,
     householdSize: 2.5,
+    autoPinLockMinutes: 0,
     autoLogoutMinutes: 0,
     theme: "dark",
   });
@@ -28,7 +29,8 @@ test("preference normalization rejects malformed nested values and impossible da
   assert.equal(normalized.householdBirthDate, null);
   assert.equal(normalized.householdAge, null);
   assert.equal(normalized.householdSize, null);
-  assert.equal(normalized.autoLogoutMinutes, 5);
+  assert.equal(normalized.autoPinLockMinutes, 5);
+  assert.equal(normalized.autoLogoutMinutes, 10);
   assert.equal(normalized.highCheckingBalanceThreshold, 15_000);
   assert.equal(normalized.theme, "dark");
 });
@@ -42,19 +44,22 @@ test("checking balance alert threshold defaults to 15000 and accepts a configure
   );
 });
 
-test("preference normalization accepts a bounded auto-logout duration", () => {
+test("preference normalization accepts bounded auto-PIN-lock and auto-logout durations", () => {
+  assert.equal(normalizePreferences({ autoPinLockMinutes: 7 }).autoPinLockMinutes, 7);
+  assert.equal(normalizePreferences({ autoPinLockMinutes: 1_441 }).autoPinLockMinutes, 5);
   assert.equal(normalizePreferences({ autoLogoutMinutes: 17 }).autoLogoutMinutes, 17);
-  assert.equal(normalizePreferences({ autoLogoutMinutes: 1_441 }).autoLogoutMinutes, 5);
+  assert.equal(normalizePreferences({ autoLogoutMinutes: 1_441 }).autoLogoutMinutes, 10);
 });
 
 test("preference PATCH normalization never clears fields that were not sent or were malformed", () => {
   const patch = normalizePreferencesPatch({
+    autoPinLockMinutes: 4,
     autoLogoutMinutes: 9,
     householdBirthDate: "not-a-date",
     householdSize: 2.5,
   });
 
-  assert.deepEqual(patch, { autoLogoutMinutes: 9 });
+  assert.deepEqual(patch, { autoPinLockMinutes: 4, autoLogoutMinutes: 9 });
   assert.equal("householdBirthDate" in patch, false);
   assert.equal("householdSize" in patch, false);
 });
