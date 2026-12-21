@@ -22,6 +22,7 @@ import {
 } from "../logic/categoryOverrides";
 import { Donut, type DonutSlice } from "./Donut";
 import { BellIcon } from "./NotificationsModal";
+import { canonicalWatchedMerchant } from "../logic/popupAlerts";
 import { formatILS, formatILSWhole, formatSignedILS, todayIso } from "./format";
 import { PowerIcon } from "./PowerIcon";
 import { transactionHighlightClass } from "./transactionHighlight";
@@ -674,7 +675,7 @@ export function MonthlyView({
   );
   const watchedMerchants = preferences.watchedMerchants ?? [];
   const watchedMerchantMatcher = useMemo(
-    () => createMerchantMatcher(watchedMerchants.map((merchant) => ({ merchant }))),
+    () => createMerchantMatcher(watchedMerchants.map((merchant) => ({ merchant: canonicalWatchedMerchant(merchant) }))),
     [watchedMerchants]
   );
   const oneTimeExpenses = useMemo(() => new Set(preferences.oneTimeExpenses), [preferences.oneTimeExpenses]);
@@ -1408,13 +1409,15 @@ export function MonthlyView({
   }, [onPreferencesChange]);
 
   const toggleWatchMerchant = useCallback((tx: Transaction) => {
-    const merchant = merchantKey(tx);
+    const merchant = canonicalWatchedMerchant(merchantKey(tx));
     if (!merchant) return;
     const currentPreferences = latestPreferencesRef.current;
     const existing = currentPreferences.watchedMerchants ?? [];
-    const matched = createMerchantMatcher(existing.map((item) => ({ merchant: item })))(merchant);
+    const matched = createMerchantMatcher(
+      existing.map((item) => ({ merchant: canonicalWatchedMerchant(item), raw: item }))
+    )(merchant);
     const next = matched
-      ? existing.filter((item) => item.toLocaleLowerCase("he-IL") !== matched.merchant.toLocaleLowerCase("he-IL"))
+      ? existing.filter((item) => item !== matched.raw)
       : [...existing, merchant];
     onPreferencesChange({ ...currentPreferences, watchedMerchants: next });
   }, [onPreferencesChange]);

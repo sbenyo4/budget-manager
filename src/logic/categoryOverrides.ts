@@ -151,7 +151,7 @@ const BRAND_ALIAS_GROUPS: ReadonlyArray<readonly [string, readonly string[]]> = 
   ["tivtaam", ["tivtaam", "טיבטעם"]],
   ["ikea", ["ikea", "איקאה"]],
   ["zara", ["zara", "זארה"]],
-  ["amazon", ["amazon", "אמזון"]],
+  ["amazon", ["amazon", "amzn", "אמזון"]],
   ["aliexpress", ["aliexpress", "עליאקספרס"]],
   ["temu", ["temu", "טמו"]],
   ["booking", ["booking", "בוקינג"]],
@@ -285,9 +285,12 @@ function merchantMatchFeatures(merchant: string): MerchantMatchFeatures {
   const cached = merchantFeatureCache.get(normalized);
   if (cached) return cached;
   const compact = normalized.replace(/\s+/g, "");
+  const allTokenSet = new Set(normalized ? normalized.split(" ") : []);
   const tokens = meaningfulMerchantTokens(normalized);
   const brands = COMPACT_BRAND_ALIAS_GROUPS
-    .filter(({ aliases }) => aliases.some((alias) => compact.includes(alias)))
+    .filter(({ aliases }) =>
+      aliases.some((alias) => (alias.length <= 4 ? allTokenSet.has(alias) : compact.includes(alias)))
+    )
     .map(({ canonical }) => canonical);
   const features = {
     normalized,

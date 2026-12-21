@@ -3097,8 +3097,12 @@ h1 {
   align-items: center;
   gap: 5px;
   color: var(--text-secondary);
-  font-weight: 550;
+  font-weight: 600;
   white-space: nowrap;
+}
+
+.saved-searches-label .saved-search-icon {
+  color: var(--must);
 }
 
 .saved-search-icon {
@@ -3121,41 +3125,42 @@ h1 {
 .saved-search-chip {
   display: inline-flex;
   align-items: center;
-  border: 1px solid var(--border);
+  border: 1px solid color-mix(in srgb, var(--must) 45%, var(--border));
   border-radius: 999px;
-  background: var(--surface-1);
+  background: var(--today-wash);
   overflow: hidden;
-  transition: border-color 120ms ease, background-color 120ms ease;
+  transition: border-color 120ms ease, background-color 120ms ease, color 120ms ease;
 }
 
 .saved-search-chip:hover {
   border-color: var(--must);
+  background: color-mix(in srgb, var(--must) 18%, var(--surface-1));
 }
 
 .saved-search-chip.active {
   border-color: var(--must);
-  background: var(--today-wash);
+  background: var(--must);
 }
 
 .saved-search-select {
   border: 0;
   background: transparent;
   padding: 4px 10px 4px 6px;
-  color: var(--text-primary);
+  color: var(--must);
   font: inherit;
-  font-weight: 550;
+  font-weight: 600;
   cursor: pointer;
 }
 
 .saved-search-chip.active .saved-search-select {
-  color: var(--must);
+  color: #ffffff;
 }
 
 .saved-search-delete {
   border: 0;
   background: transparent;
   padding: 4px 8px 4px 4px;
-  color: var(--text-muted);
+  color: color-mix(in srgb, var(--must) 72%, var(--text-muted));
   font: inherit;
   font-size: 0.95rem;
   line-height: 1;
@@ -3164,6 +3169,14 @@ h1 {
 
 .saved-search-delete:hover {
   color: var(--avoid);
+}
+
+.saved-search-chip.active .saved-search-delete {
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.saved-search-chip.active .saved-search-delete:hover {
+  color: #ffffff;
 }
 
 .detail-header-actions {
@@ -3552,6 +3565,12 @@ h1 {
   box-sizing: border-box;
 }
 
+.notifications-bell-badge-watched {
+  inset-inline-end: auto;
+  inset-inline-start: -5px;
+  background: var(--must);
+}
+
 .watch-merchant-action {
   flex: 0 0 auto;
   width: 24px;
@@ -3600,6 +3619,9 @@ h1 {
 
 .notifications-modal {
   width: min(560px, calc(100vw - 24px));
+  height: min(430px, calc(100vh - 48px));
+  display: flex;
+  flex-direction: column;
 }
 
 .notifications-header-title {
@@ -3620,16 +3642,23 @@ h1 {
 }
 
 .notifications-tabs {
+  flex: 0 0 auto;
   margin-bottom: 14px;
 }
 
 .notifications-body {
-  display: grid;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
   gap: 12px;
 }
 
 .notifications-empty {
-  margin: 12px 0;
+  flex: 1 1 auto;
+  display: grid;
+  place-items: center;
+  margin: 0;
   padding: 16px;
   border: 1px dashed var(--gridline);
   border-radius: 10px;
@@ -3640,12 +3669,14 @@ h1 {
 
 .notifications-list,
 .watched-merchants-list {
+  flex: 1 1 auto;
+  min-height: 0;
   list-style: none;
   margin: 0;
   padding: 0;
   display: grid;
+  align-content: start;
   gap: 8px;
-  max-height: 360px;
   overflow-y: auto;
 }
 
@@ -3737,10 +3768,79 @@ h1 {
   background: var(--avoid-wash);
 }
 
+.watched-merchant-add-wrap {
+  position: relative;
+  flex: 0 0 auto;
+}
+
 .watched-merchant-add-form {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.watched-merchant-suggestions {
+  position: absolute;
+  top: calc(100% + 4px);
+  inset-inline: 0;
+  z-index: 10;
+  list-style: none;
+  margin: 0;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface-1);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.14);
+  display: grid;
+  gap: 2px;
+  max-height: 190px;
+  overflow-y: auto;
+}
+
+.watched-merchant-suggestion-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 9px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.83rem;
+  text-align: start;
+  cursor: pointer;
+}
+
+.watched-merchant-suggestion-btn:hover {
+  background: var(--today-wash);
+  color: var(--must);
+}
+
+.watched-merchant-suggestion-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.watched-merchant-suggestion-icon {
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+  color: var(--must);
+  opacity: 0.7;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.watched-merchant-suggestion-btn:hover .watched-merchant-suggestion-icon {
+  opacity: 1;
 }
 
 .watched-merchant-add-form input {
@@ -3777,7 +3877,8 @@ h1 {
 }
 
 .notifications-footer {
-  margin-top: 4px;
+  flex: 0 0 auto;
+  margin-top: auto;
 }
 
 .debit-detail-row td {

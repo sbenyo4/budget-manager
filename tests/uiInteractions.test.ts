@@ -7,7 +7,7 @@ import { MonthlyView } from "../src/components/MonthlyView.tsx";
 import { AIAnalysisView } from "../src/components/AIAnalysisView.tsx";
 import { NotificationsModal } from "../src/components/NotificationsModal.tsx";
 import { transactionHighlightClass } from "../src/components/transactionHighlight.ts";
-import { detectPopupAlerts } from "../src/logic/popupAlerts.ts";
+import { canonicalWatchedMerchant, detectPopupAlerts, suggestMerchantsFromHistory } from "../src/logic/popupAlerts.ts";
 import type { Transaction } from "../src/types.ts";
 
 function installDom() {
@@ -675,15 +675,18 @@ test("popup alerts surface new merchants once and watched merchants on every cha
   assert.equal(afterApprove.length, 0);
 
   const approvedIds: string[] = [];
+  const restoredIds: string[] = [];
   const addedWatched: string[] = [];
   const removedWatched: string[] = [];
 
   try {
     const view = render(createElement(NotificationsModal, {
       alerts: detected,
+      approvedAlerts: [detected[0]],
       watchedMerchants: ["אמזון פריים"],
       onApproveAlert: (id) => approvedIds.push(id),
       onApproveAllAlerts: (ids) => approvedIds.push(...ids),
+      onRestoreAlert: (id) => restoredIds.push(id),
       onKeepWatchingAlert: (alert) => addedWatched.push(alert.merchant),
       onAddWatchedMerchant: (merchant) => addedWatched.push(merchant),
       onRemoveWatchedMerchant: (merchant) => removedWatched.push(merchant),
@@ -696,6 +699,10 @@ test("popup alerts surface new merchants once and watched merchants on every cha
     await user.click(view.getByRole("button", { name: "המשך מעקב" }));
     assert.deepEqual(addedWatched, ["New Boutique"]);
 
+    await user.click(view.getByRole("tab", { name: /אושרו/ }));
+    await user.click(view.getByRole("button", { name: "החזר לאישור" }));
+    assert.deepEqual(restoredIds, ["sep-prime"]);
+
     await user.click(view.getByRole("tab", { name: /במעקב קבוע/ }));
     await user.type(view.getByLabelText("שם בית עסק למעקב קבוע"), "Netflix");
     await user.click(view.getByRole("button", { name: "הוספה למעקב" }));
@@ -707,4 +714,29 @@ test("popup alerts surface new merchants once and watched merchants on every cha
     cleanup();
     restoreDom();
   }
+});
+
+test("watched merchant suggestions match substrings, bilingual brands, and typos from history", () => {
+  const history = [
+    "Amazon Prime",
+    "מלון לינק תל אביב",
+    "PAYPAL *TEMU",
+    'ספרינט מוטורוס בע"מ - צו',
+    "CARREFOUR CITY",
+    "ניצת הדובדבן רמת גן",
+    "Super Pharm",
+  ];
+  assert.deepEqual(suggestMerchantsFromHistory("אמזון", history), ["Amazon Prime"]);
+  assert.deepEqual(suggestMerchantsFromHistory("temu", history), ["PAYPAL *TEMU"]);
+  assert.deepEqual(suggestMerchantsFromHistory("קרפור", history), ["CARREFOUR CITY"]);
+  assert.deepEqual(suggestMerchantsFromHistory("דובדב", history), ["ניצת הדובדבן רמת גן"]);
+  assert.deepEqual(suggestMerchantsFromHistory("Amzon", history), ["Amazon Prime"]);
+  assert.deepEqual(suggestMerchantsFromHistory("אמזון", history, ["Amazon Prime"]), []);
+});
+
+test("canonicalWatchedMerchant strips per-charge reference codes while preserving real merchant names", () => {
+  assert.equal(canonicalWatchedMerchant("AMAZON PRIME*OX0RR7JQ3"), "AMAZON PRIME");
+  assert.equal(canonicalWatchedMerchant("AMAZON PRIME*V10ZP4HD3"), "AMAZON PRIME");
+  assert.equal(canonicalWatchedMerchant("PAYPAL *TEMU"), "PAYPAL *TEMU");
+  assert.equal(canonicalWatchedMerchant("SPARK 800-4357435"), "SPARK");
 });

@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import type { PopupAlert } from "../logic/popupAlerts";
+import { useEffect, useMemo, useState } from "react";
+import { suggestMerchantsFromHistory, type PopupAlert } from "../logic/popupAlerts";
 import { formatILS } from "./format";
 import { DeleteNoteIcon, SaveNoteIcon } from "./TransactionDetailsPanel";
 
@@ -14,25 +14,35 @@ export function BellIcon({ className }: { className?: string }) {
 
 export function NotificationsModal({
   alerts,
+  approvedAlerts = [],
   watchedMerchants,
+  knownMerchants = [],
   onApproveAlert,
   onApproveAllAlerts,
+  onRestoreAlert,
   onKeepWatchingAlert,
   onAddWatchedMerchant,
   onRemoveWatchedMerchant,
   onClose,
 }: {
   alerts: PopupAlert[];
+  approvedAlerts?: PopupAlert[];
   watchedMerchants: string[];
+  knownMerchants?: string[];
   onApproveAlert: (alertId: string) => void;
   onApproveAllAlerts: (alertIds: string[]) => void;
+  onRestoreAlert?: (alertId: string) => void;
   onKeepWatchingAlert: (alert: PopupAlert) => void;
   onAddWatchedMerchant: (merchant: string) => void;
   onRemoveWatchedMerchant: (merchant: string) => void;
   onClose: () => void;
 }) {
-  const [tab, setTab] = useState<"pending" | "watched">(alerts.length > 0 ? "pending" : "watched");
+  const [tab, setTab] = useState<"pending" | "watched" | "approved">(alerts.length > 0 ? "pending" : "watched");
   const [newWatchDraft, setNewWatchDraft] = useState("");
+  const merchantSuggestions = useMemo(
+    () => suggestMerchantsFromHistory(newWatchDraft, knownMerchants, watchedMerchants),
+    [knownMerchants, newWatchDraft, watchedMerchants]
+  );
 
   useEffect(() => {
     const closeOnEscape = (event: KeyboardEvent) => {
@@ -92,6 +102,15 @@ export function NotificationsModal({
             onClick={() => setTab("watched")}
           >
             במעקב קבוע ({watchedMerchants.length})
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === "approved"}
+            className={tab === "approved" ? "active" : ""}
+            onClick={() => setTab("approved")}
+          >
+            אושרו ({approvedAlerts.length})
           </button>
         </div>
 
@@ -173,36 +192,102 @@ export function NotificationsModal({
               </button>
             </div>
           </div>
+        ) : tab === "approved" ? (
+          <div className="notifications-body" role="tabpanel" aria-label="התראות שאושרו">
+            {approvedAlerts.length === 0 ? (
+              <p className="notifications-empty">אין עסקאות שאושרו בתקופה הנוכחית.</p>
+            ) : (
+              <ul className="notifications-list">
+                {approvedAlerts.map((alert) => (
+                  <li key={alert.id} className={`notification-item ${alert.kind}`}>
+                    <div className="notification-item-main">
+                      <div className="notification-item-top">
+                        <span className={`notification-badge ${alert.kind}`}>
+                          {alert.kind === "watched" ? "במעקב קבוע" : "בית עסק חדש"}
+                        </span>
+                        <span className="notification-date">{formatDate(alert.transaction.date)}</span>
+                        {alert.transaction.cardLast4 && (
+                          <span className="notification-source">כרטיס {alert.transaction.cardLast4}</span>
+                        )}
+                      </div>
+                      <div className="notification-item-row">
+                        <strong className="notification-merchant">{alert.merchant}</strong>
+                        <strong className="notification-amount">{formatILS(alert.transaction.amount)}</strong>
+                      </div>
+                    </div>
+                    <div className="notification-item-actions">
+                      <button
+                        type="button"
+                        className="table-toggle notification-action-btn"
+                        onClick={() => onRestoreAlert?.(alert.id)}
+                        title="החזרת ההתראה לרשימת הממתינות לאישור"
+                      >
+                        החזר לאישור
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <div className="settings-actions notifications-footer">
+              <button type="button" className="table-toggle" onClick={onClose}>
+                סגירה
+              </button>
+            </div>
+          </div>
         ) : (
           <div className="notifications-body" role="tabpanel" aria-label="בתי עסק במעקב קבוע">
-            <form
-              className="watched-merchant-add-form"
-              onSubmit={(event) => {
-                event.preventDefault();
-                const trimmed = newWatchDraft.trim();
-                if (!trimmed) return;
-                onAddWatchedMerchant(trimmed);
-                setNewWatchDraft("");
-              }}
-            >
-              <input
-                type="text"
-                maxLength={120}
-                value={newWatchDraft}
-                onChange={(event) => setNewWatchDraft(event.target.value)}
-                placeholder="הוספת בית עסק למעקב (למשל: אמזון פריים)"
-                aria-label="שם בית עסק למעקב קבוע"
-              />
-              <button
-                type="submit"
-                className={`transaction-note-icon-btn save ${newWatchDraft.trim() ? "dirty" : ""}`}
-                disabled={!newWatchDraft.trim()}
-                aria-label="הוספה למעקב"
-                title="הוספה למעקב קבוע"
+            <div className="watched-merchant-add-wrap">
+              <form
+                className="watched-merchant-add-form"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  const trimmed = newWatchDraft.trim();
+                  if (!trimmed) return;
+                  onAddWatchedMerchant(trimmed);
+                  setNewWatchDraft("");
+                }}
               >
-                <SaveNoteIcon />
-              </button>
-            </form>
+                <input
+                  type="text"
+                  maxLength={120}
+                  value={newWatchDraft}
+                  onChange={(event) => setNewWatchDraft(event.target.value)}
+                  placeholder="הוספת בית עסק למעקב (למשל: אמזון פריים)"
+                  aria-label="שם בית עסק למעקב קבוע"
+                  autoComplete="off"
+                />
+                <button
+                  type="submit"
+                  className={`transaction-note-icon-btn save ${newWatchDraft.trim() ? "dirty" : ""}`}
+                  disabled={!newWatchDraft.trim()}
+                  aria-label="הוספה למעקב"
+                  title="הוספה למעקב קבוע"
+                >
+                  <SaveNoteIcon />
+                </button>
+              </form>
+              {merchantSuggestions.length > 0 && (
+                <ul className="watched-merchant-suggestions" role="listbox" aria-label="הצעות מעסקאות קודמות">
+                  {merchantSuggestions.map((merchant) => (
+                    <li key={merchant}>
+                      <button
+                        type="button"
+                        className="watched-merchant-suggestion-btn"
+                        title={`הוספת "${merchant}" למעקב קבוע`}
+                        onClick={() => {
+                          onAddWatchedMerchant(merchant);
+                          setNewWatchDraft("");
+                        }}
+                      >
+                        <span className="watched-merchant-suggestion-label">{merchant}</span>
+                        <BellIcon className="watched-merchant-suggestion-icon" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
             {watchedMerchants.length === 0 ? (
               <p className="notifications-empty">
                 עדיין לא סומנו בתי עסק למעקב קבוע. ניתן להוסיף כאן או ללחוץ על אייקון הפעמון ליד כל עסקה.

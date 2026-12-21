@@ -26,7 +26,7 @@ import type { CheckingBalance, Transaction } from "./types";
 import { MonthlyView } from "./components/MonthlyView";
 import { BellIcon, NotificationsModal } from "./components/NotificationsModal";
 import { PerformanceProfiler } from "./components/PerformanceProfiler";
-import { detectPopupAlerts, type PopupAlert } from "./logic/popupAlerts";
+import { canonicalWatchedMerchant, collectKnownMerchants, detectPopupAlerts, type PopupAlert } from "./logic/popupAlerts";
 
 const TrendsView = lazy(() => import("./components/TrendsView").then((m) => ({ default: m.TrendsView })));
 const AlertsView = lazy(() => import("./components/AlertsView").then((m) => ({ default: m.AlertsView })));
@@ -596,14 +596,28 @@ function BudgetApp() {
     preferences.highAmountThreshold,
     preferences.highCheckingBalanceThreshold,
   ]);
-  const popupAlerts = useMemo(
+  const knownMerchants = useMemo(
+    () => collectKnownMerchants(displayTransactions),
+    [displayTransactions]
+  );
+  const allPopupAlerts = useMemo(
     () =>
       detectPopupAlerts(displayTransactions, periods, {
         watchedMerchants: preferences.watchedMerchants ?? [],
-        dismissedIds: preferences.dismissedPopupAlertIds ?? [],
+        dismissedIds: [],
       }),
-    [displayTransactions, periods, preferences.dismissedPopupAlertIds, preferences.watchedMerchants]
+    [displayTransactions, periods, preferences.watchedMerchants]
   );
+  const { popupAlerts, approvedPopupAlerts } = useMemo(() => {
+    const dismissedSet = new Set(preferences.dismissedPopupAlertIds ?? []);
+    const pending: PopupAlert[] = [];
+    const approved: PopupAlert[] = [];
+    for (const alert of allPopupAlerts) {
+      if (dismissedSet.has(alert.id)) approved.push(alert);
+      else pending.push(alert);
+    }
+    return { popupAlerts: pending, approvedPopupAlerts: approved };
+  }, [allPopupAlerts, preferences.dismissedPopupAlertIds]);
 
   useEffect(() => {
     if (!user || pinGate !== "unlocked") {
@@ -633,8 +647,14 @@ function BudgetApp() {
     updatePreferences({ ...current, dismissedPopupAlertIds: [...nextDismissed] });
   }, [updatePreferences]);
 
+  const handleRestorePopupAlert = useCallback((alertId: string) => {
+    const current = preferencesRef.current;
+    const nextDismissed = (current.dismissedPopupAlertIds ?? []).filter((id) => id !== alertId);
+    updatePreferences({ ...current, dismissedPopupAlertIds: nextDismissed });
+  }, [updatePreferences]);
+
   const handleAddWatchedMerchant = useCallback((merchant: string) => {
-    const trimmed = merchant.trim();
+    const trimmed = canonicalWatchedMerchant(merchant);
     if (!trimmed) return;
     const current = preferencesRef.current;
     const existing = current.watchedMerchants ?? [];
@@ -646,7 +666,9 @@ function BudgetApp() {
     const current = preferencesRef.current;
     const target = merchant.toLocaleLowerCase("he-IL");
     const next = (current.watchedMerchants ?? []).filter(
-      (item) => item.toLocaleLowerCase("he-IL") !== target
+      (item) =>
+        item.toLocaleLowerCase("he-IL") !== target &&
+        canonicalWatchedMerchant(item).toLocaleLowerCase("he-IL") !== target
     );
     updatePreferences({ ...current, watchedMerchants: next });
   }, [updatePreferences]);
@@ -654,10 +676,11 @@ function BudgetApp() {
   const handleKeepWatchingAlert = useCallback((alert: PopupAlert) => {
     const current = preferencesRef.current;
     const existingWatched = current.watchedMerchants ?? [];
-    const normalized = alert.merchant.toLocaleLowerCase("he-IL");
+    const generalMerchant = canonicalWatchedMerchant(alert.merchant);
+    const normalized = generalMerchant.toLocaleLowerCase("he-IL");
     const nextWatched = existingWatched.some((item) => item.toLocaleLowerCase("he-IL") === normalized)
       ? existingWatched
-      : [...existingWatched, alert.merchant];
+      : [...existingWatched, generalMerchant];
     const nextDismissed = new Set(current.dismissedPopupAlertIds ?? []);
     nextDismissed.add(alert.id);
     updatePreferences({
@@ -815,13 +838,13 @@ function BudgetApp() {
               className={`icon-button notifications-bell-button ${popupAlerts.length > 0 ? "has-alerts" : ""}`}
               type="button"
               aria-label={
-                popupAlerts.length > 0
-                  ? `התראות עסקאות (${popupAlerts.length} ממתינות לאישור)`
+                popupAlerts.length > 0 || preferences.watchedMerchants.length > 0
+                  ? `התראות עסקאות (${popupAlerts.length} ממתינות לאישור, ${preferences.watchedMerchants.length} במעקב קבוע)`
                   : "התראות עסקאות ומעקב"
               }
               title={
-                popupAlerts.length > 0
-                  ? `${popupAlerts.length} התראות עסקאות ממתינות לאישור`
+                popupAlerts.length > 0 || preferences.watchedMerchants.length > 0
+                  ? `${popupAlerts.length} ממתינות לאישור · ${preferences.watchedMerchants.length} במעקב קבוע`
                   : "ניהול התראות עסקאות ומעקב"
               }
               onClick={() => setNotificationsOpen(true)}
@@ -830,6 +853,11 @@ function BudgetApp() {
               {popupAlerts.length > 0 && (
                 <span className="notifications-bell-badge" aria-hidden="true">
                   {popupAlerts.length > 99 ? "99+" : popupAlerts.length}
+                </span>
+              )}
+              {preferences.watchedMerchants.length > 0 && (
+                <span className="notifications-bell-badge notifications-bell-badge-watched" aria-hidden="true">
+                  {preferences.watchedMerchants.length > 99 ? "99+" : preferences.watchedMerchants.length}
                 </span>
               )}
             </button>
@@ -934,9 +962,12 @@ function BudgetApp() {
       {notificationsOpen && (
         <NotificationsModal
           alerts={popupAlerts}
+          approvedAlerts={approvedPopupAlerts}
           watchedMerchants={preferences.watchedMerchants ?? []}
+          knownMerchants={knownMerchants}
           onApproveAlert={handleApprovePopupAlert}
           onApproveAllAlerts={handleApproveAllPopupAlerts}
+          onRestoreAlert={handleRestorePopupAlert}
           onKeepWatchingAlert={handleKeepWatchingAlert}
           onAddWatchedMerchant={handleAddWatchedMerchant}
           onRemoveWatchedMerchant={handleRemoveWatchedMerchant}
