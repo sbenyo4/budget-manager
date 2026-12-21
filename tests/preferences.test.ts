@@ -173,6 +173,16 @@ test("todo transaction IDs deduplicate, trim, and drop blank values", () => {
   assert.deepEqual(normalized.todoTransactionIds, ["tx-1", "tx-2"]);
 });
 
+test("watched merchants and dismissed popup alert IDs deduplicate and trim", () => {
+  const normalized = normalizePreferences({
+    watchedMerchants: [" אמזון פריים ", "Netflix", "אמזון פריים", "   "],
+    dismissedPopupAlertIds: [" tx-1 ", "tx-1", "tx-2", ""],
+  });
+
+  assert.deepEqual(normalized.watchedMerchants, ["אמזון פריים", "Netflix"]);
+  assert.deepEqual(normalized.dismissedPopupAlertIds, ["tx-1", "tx-2"]);
+});
+
 test("the client accepts an alert approval only when the server echoes every saved baseline", () => {
   const requested = {
     "price:netflix": 65,

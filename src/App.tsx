@@ -24,7 +24,9 @@ import { buildPeriods, tagSalaries } from "./logic/periods";
 import { applyCategoryOverrides } from "./logic/categoryOverrides";
 import type { CheckingBalance, Transaction } from "./types";
 import { MonthlyView } from "./components/MonthlyView";
+import { BellIcon, NotificationsModal } from "./components/NotificationsModal";
 import { PerformanceProfiler } from "./components/PerformanceProfiler";
+import { detectPopupAlerts, type PopupAlert } from "./logic/popupAlerts";
 
 const TrendsView = lazy(() => import("./components/TrendsView").then((m) => ({ default: m.TrendsView })));
 const AlertsView = lazy(() => import("./components/AlertsView").then((m) => ({ default: m.AlertsView })));
@@ -159,6 +161,12 @@ function changedPreferences(previous: BudgetPreferences, next: BudgetPreferences
   if (JSON.stringify(previous.todoTransactionIds) !== JSON.stringify(next.todoTransactionIds)) {
     patch.todoTransactionIds = next.todoTransactionIds;
   }
+  if (JSON.stringify(previous.watchedMerchants) !== JSON.stringify(next.watchedMerchants)) {
+    patch.watchedMerchants = next.watchedMerchants;
+  }
+  if (JSON.stringify(previous.dismissedPopupAlertIds) !== JSON.stringify(next.dismissedPopupAlertIds)) {
+    patch.dismissedPopupAlertIds = next.dismissedPopupAlertIds;
+  }
   return patch;
 }
 
@@ -225,6 +233,8 @@ function BudgetApp() {
   const [saveState, setSaveState] = useState<"saved" | "saving" | "error">("saved");
   const [serviceSettings, setServiceSettings] = useState<ServiceSettings>(emptyServiceSettings);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const autoPopupShownRef = useRef(false);
   const [dataReloadKey, setDataReloadKey] = useState(0);
   const [pinGate, setPinGate] = useState<PinGateMode>("checking");
   const [allTransactions, setAllTransactions] = useState<Transaction[]>([]);
@@ -586,6 +596,77 @@ function BudgetApp() {
     preferences.highAmountThreshold,
     preferences.highCheckingBalanceThreshold,
   ]);
+  const popupAlerts = useMemo(
+    () =>
+      detectPopupAlerts(displayTransactions, periods, {
+        watchedMerchants: preferences.watchedMerchants ?? [],
+        dismissedIds: preferences.dismissedPopupAlertIds ?? [],
+      }),
+    [displayTransactions, periods, preferences.dismissedPopupAlertIds, preferences.watchedMerchants]
+  );
+
+  useEffect(() => {
+    if (!user || pinGate !== "unlocked") {
+      autoPopupShownRef.current = false;
+      setNotificationsOpen(false);
+      return;
+    }
+    if (loading || preferencesLoading || autoPopupShownRef.current) return;
+    if (displayTransactions.length === 0) return;
+    autoPopupShownRef.current = true;
+    if (popupAlerts.length > 0) {
+      setNotificationsOpen(true);
+    }
+  }, [displayTransactions.length, loading, pinGate, popupAlerts.length, preferencesLoading, user]);
+
+  const handleApprovePopupAlert = useCallback((alertId: string) => {
+    const current = preferencesRef.current;
+    const nextDismissed = new Set(current.dismissedPopupAlertIds ?? []);
+    nextDismissed.add(alertId);
+    updatePreferences({ ...current, dismissedPopupAlertIds: [...nextDismissed] });
+  }, [updatePreferences]);
+
+  const handleApproveAllPopupAlerts = useCallback((alertIds: string[]) => {
+    const current = preferencesRef.current;
+    const nextDismissed = new Set(current.dismissedPopupAlertIds ?? []);
+    for (const id of alertIds) nextDismissed.add(id);
+    updatePreferences({ ...current, dismissedPopupAlertIds: [...nextDismissed] });
+  }, [updatePreferences]);
+
+  const handleAddWatchedMerchant = useCallback((merchant: string) => {
+    const trimmed = merchant.trim();
+    if (!trimmed) return;
+    const current = preferencesRef.current;
+    const existing = current.watchedMerchants ?? [];
+    if (existing.some((item) => item.toLocaleLowerCase("he-IL") === trimmed.toLocaleLowerCase("he-IL"))) return;
+    updatePreferences({ ...current, watchedMerchants: [...existing, trimmed] });
+  }, [updatePreferences]);
+
+  const handleRemoveWatchedMerchant = useCallback((merchant: string) => {
+    const current = preferencesRef.current;
+    const target = merchant.toLocaleLowerCase("he-IL");
+    const next = (current.watchedMerchants ?? []).filter(
+      (item) => item.toLocaleLowerCase("he-IL") !== target
+    );
+    updatePreferences({ ...current, watchedMerchants: next });
+  }, [updatePreferences]);
+
+  const handleKeepWatchingAlert = useCallback((alert: PopupAlert) => {
+    const current = preferencesRef.current;
+    const existingWatched = current.watchedMerchants ?? [];
+    const normalized = alert.merchant.toLocaleLowerCase("he-IL");
+    const nextWatched = existingWatched.some((item) => item.toLocaleLowerCase("he-IL") === normalized)
+      ? existingWatched
+      : [...existingWatched, alert.merchant];
+    const nextDismissed = new Set(current.dismissedPopupAlertIds ?? []);
+    nextDismissed.add(alert.id);
+    updatePreferences({
+      ...current,
+      watchedMerchants: nextWatched,
+      dismissedPopupAlertIds: [...nextDismissed],
+    });
+  }, [updatePreferences]);
+
   const persistAlertApprovals = useCallback(
     (alertApprovals: Record<string, number>): Promise<void> => {
       const previousPreferences = preferencesRef.current;
@@ -731,6 +812,28 @@ function BudgetApp() {
               {saveState === "saving" ? "מסנכרן…" : saveState === "error" ? "שגיאת שמירה" : "העדפות מסונכרנות"}
             </span>
             <button
+              className={`icon-button notifications-bell-button ${popupAlerts.length > 0 ? "has-alerts" : ""}`}
+              type="button"
+              aria-label={
+                popupAlerts.length > 0
+                  ? `התראות עסקאות (${popupAlerts.length} ממתינות לאישור)`
+                  : "התראות עסקאות ומעקב"
+              }
+              title={
+                popupAlerts.length > 0
+                  ? `${popupAlerts.length} התראות עסקאות ממתינות לאישור`
+                  : "ניהול התראות עסקאות ומעקב"
+              }
+              onClick={() => setNotificationsOpen(true)}
+            >
+              <BellIcon className="notifications-bell-icon" />
+              {popupAlerts.length > 0 && (
+                <span className="notifications-bell-badge" aria-hidden="true">
+                  {popupAlerts.length > 99 ? "99+" : popupAlerts.length}
+                </span>
+              )}
+            </button>
+            <button
               className="icon-button"
               type="button"
               aria-label="טעינה מחדש של נתוני Open Finance"
@@ -826,6 +929,18 @@ function BudgetApp() {
           onClose={() => setSettingsOpen(false)}
           onSave={handleServiceSettingsSave}
           onResetAlerts={handleAlertReset}
+        />
+      )}
+      {notificationsOpen && (
+        <NotificationsModal
+          alerts={popupAlerts}
+          watchedMerchants={preferences.watchedMerchants ?? []}
+          onApproveAlert={handleApprovePopupAlert}
+          onApproveAllAlerts={handleApproveAllPopupAlerts}
+          onKeepWatchingAlert={handleKeepWatchingAlert}
+          onAddWatchedMerchant={handleAddWatchedMerchant}
+          onRemoveWatchedMerchant={handleRemoveWatchedMerchant}
+          onClose={() => setNotificationsOpen(false)}
         />
       )}
       {loading && <div className="loading">טוען עסקאות…</div>}

@@ -32,6 +32,8 @@ export interface BudgetPreferences {
   transactionNotes: Record<string, string>;
   savedSearches: SavedSearch[];
   todoTransactionIds: string[];
+  watchedMerchants: string[];
+  dismissedPopupAlertIds: string[];
   highAmountThreshold: number;
   mediumHighlightThreshold: number;
   highHighlightThreshold: number;
@@ -81,6 +83,8 @@ export const emptyPreferences: BudgetPreferences = {
   transactionNotes: {},
   savedSearches: [],
   todoTransactionIds: [],
+  watchedMerchants: [],
+  dismissedPopupAlertIds: [],
   highAmountThreshold: 5000,
   mediumHighlightThreshold: 400,
   highHighlightThreshold: 1000,
@@ -154,6 +158,12 @@ function normalizeClientPreferences(value: Partial<BudgetPreferences>): BudgetPr
     todoTransactionIds: Array.isArray(value.todoTransactionIds)
       ? [...new Set(value.todoTransactionIds.filter((item): item is string => typeof item === "string" && item.trim().length > 0))]
       : emptyPreferences.todoTransactionIds,
+    watchedMerchants: Array.isArray(value.watchedMerchants)
+      ? [...new Set(value.watchedMerchants.filter((item): item is string => typeof item === "string" && item.trim().length > 0))]
+      : emptyPreferences.watchedMerchants,
+    dismissedPopupAlertIds: Array.isArray(value.dismissedPopupAlertIds)
+      ? [...new Set(value.dismissedPopupAlertIds.filter((item): item is string => typeof item === "string" && item.trim().length > 0))]
+      : emptyPreferences.dismissedPopupAlertIds,
     highCheckingBalanceThreshold:
       typeof value.highCheckingBalanceThreshold === "number" &&
       Number.isFinite(value.highCheckingBalanceThreshold) &&
@@ -344,6 +354,12 @@ export async function patchPreferences(preferences: Partial<BudgetPreferences>):
   }
   if (preferences.todoTransactionIds && !Array.isArray(saved.todoTransactionIds)) {
     throw new Error("סימון לטיפול לא נשמר בשרת. יש לעדכן (לפרוס) את שירות ה-API ולנסות שוב.");
+  }
+  if (preferences.watchedMerchants && !Array.isArray(saved.watchedMerchants)) {
+    throw new Error("רשימת המעקב לא נשמרה בשרת. יש לעדכן (לפרוס) את שירות ה-API ולנסות שוב.");
+  }
+  if (preferences.dismissedPopupAlertIds && !Array.isArray(saved.dismissedPopupAlertIds)) {
+    throw new Error("אישור ההתראה לא נשמר בשרת. יש לעדכן (לפרוס) את שירות ה-API ולנסות שוב.");
   }
   if (
     (preferences.mediumHighlightThreshold !== undefined &&

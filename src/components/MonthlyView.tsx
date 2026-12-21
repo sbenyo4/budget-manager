@@ -21,6 +21,7 @@ import {
   overrideKey,
 } from "../logic/categoryOverrides";
 import { Donut, type DonutSlice } from "./Donut";
+import { BellIcon } from "./NotificationsModal";
 import { formatILS, formatILSWhole, formatSignedILS, todayIso } from "./format";
 import { PowerIcon } from "./PowerIcon";
 import { transactionHighlightClass } from "./transactionHighlight";
@@ -670,6 +671,11 @@ export function MonthlyView({
   const todoTransactionIds = useMemo(
     () => new Set(preferences.todoTransactionIds ?? []),
     [preferences.todoTransactionIds]
+  );
+  const watchedMerchants = preferences.watchedMerchants ?? [];
+  const watchedMerchantMatcher = useMemo(
+    () => createMerchantMatcher(watchedMerchants.map((merchant) => ({ merchant }))),
+    [watchedMerchants]
   );
   const oneTimeExpenses = useMemo(() => new Set(preferences.oneTimeExpenses), [preferences.oneTimeExpenses]);
   const fixedExpenses = useMemo(() => new Set(preferences.fixedExpenses), [preferences.fixedExpenses]);
@@ -1399,6 +1405,18 @@ export function MonthlyView({
     if (next.has(transactionId)) next.delete(transactionId);
     else next.add(transactionId);
     onPreferencesChange({ ...currentPreferences, todoTransactionIds: [...next] });
+  }, [onPreferencesChange]);
+
+  const toggleWatchMerchant = useCallback((tx: Transaction) => {
+    const merchant = merchantKey(tx);
+    if (!merchant) return;
+    const currentPreferences = latestPreferencesRef.current;
+    const existing = currentPreferences.watchedMerchants ?? [];
+    const matched = createMerchantMatcher(existing.map((item) => ({ merchant: item })))(merchant);
+    const next = matched
+      ? existing.filter((item) => item.toLocaleLowerCase("he-IL") !== matched.merchant.toLocaleLowerCase("he-IL"))
+      : [...existing, merchant];
+    onPreferencesChange({ ...currentPreferences, watchedMerchants: next });
   }, [onPreferencesChange]);
 
   const clearAllFilters = useCallback(() => {
@@ -2261,6 +2279,7 @@ export function MonthlyView({
                 const isTransactionDetailsExpanded = expandedTransactionId === displayTx.id;
                 const displayNote = transactionNotes[displayTx.id];
                 const isDisplayTodo = todoTransactionIds.has(displayTx.id);
+                const isDisplayWatched = Boolean(watchedMerchantMatcher(merchantKey(displayTx)));
                 const cardSummary =
                   isCardDebit(tx) || displayTx.source === "card" ? cardDigitsSummary(displayTx, debitDetails) : null;
                 const sourceLabel = cardSummary ?? (tx.source === "card" ? "אשראי" : "");
@@ -2335,6 +2354,21 @@ export function MonthlyView({
                       <span className="sub-label"> · לא נמצא פירוט תואם בדיווח חברת האשראי</span>
                     )}
                       </span>
+                    {canExpandTransactionDetails && (
+                      <button
+                        type="button"
+                        className={`watch-merchant-action ${isDisplayWatched ? "active" : ""}`}
+                        aria-pressed={isDisplayWatched}
+                        aria-label={isDisplayWatched ? "הסרת בית העסק ממעקב התראות" : "סימון בית העסק להתראות קבועות"}
+                        title={isDisplayWatched ? "במעקב התראות קבוע — לחיצה להסרה" : "התרעה קבועה בכל חיוב מבית עסק זה"}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          toggleWatchMerchant(displayTx);
+                        }}
+                      >
+                        <BellIcon className="watch-merchant-icon" />
+                      </button>
+                    )}
                     {canExpandTransactionDetails && (
                       <button
                         type="button"
@@ -2500,6 +2534,7 @@ export function MonthlyView({
                           const isDetailInformationExpanded = expandedTransactionId === detail.id;
                           const detailNote = transactionNotes[detail.id];
                           const isDetailTodo = todoTransactionIds.has(detail.id);
+                          const isDetailWatched = Boolean(watchedMerchantMatcher(merchantKey(detail)));
                           return (
                             <li key={detail.id} className={`debit-detail-item ${isDetailTransactionExcluded ? "excluded-transaction" : ""} ${transactionHighlightClass(detail, mediumHighlightThreshold, highHighlightThreshold)}`.trim()}>
                               <span className="debit-detail-date">
@@ -2523,6 +2558,19 @@ export function MonthlyView({
                                   <PowerIcon />
                                 </button>
                                 <span className="debit-detail-merchant-text">{highlightSearchText(detail.merchant, visibleSearchQuery)}</span>
+                                <button
+                                  type="button"
+                                  className={`watch-merchant-action compact ${isDetailWatched ? "active" : ""}`}
+                                  aria-pressed={isDetailWatched}
+                                  aria-label={isDetailWatched ? "הסרת בית העסק ממעקב התראות" : "סימון בית העסק להתראות קבועות"}
+                                  title={isDetailWatched ? "במעקב התראות קבוע — לחיצה להסרה" : "התרעה קבועה בכל חיוב מבית עסק זה"}
+                                  onClick={(event) => {
+                                    event.stopPropagation();
+                                    toggleWatchMerchant(detail);
+                                  }}
+                                >
+                                  <BellIcon className="watch-merchant-icon" />
+                                </button>
                                 <button
                                   type="button"
                                   className={`todo-flag-action compact ${isDetailTodo ? "active" : ""}`}

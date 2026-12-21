@@ -40,6 +40,8 @@ const PREFS_DEFAULT = {
   transactionNotes: {},
   savedSearches: [],
   todoTransactionIds: [],
+  watchedMerchants: [],
+  dismissedPopupAlertIds: [],
   highAmountThreshold: 5000,
   mediumHighlightThreshold: 400,
   highHighlightThreshold: 1000,

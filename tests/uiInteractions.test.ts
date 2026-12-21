@@ -5,7 +5,9 @@ import { JSDOM } from "jsdom";
 import { emptyPreferences } from "../src/api/preferences.ts";
 import { MonthlyView } from "../src/components/MonthlyView.tsx";
 import { AIAnalysisView } from "../src/components/AIAnalysisView.tsx";
+import { NotificationsModal } from "../src/components/NotificationsModal.tsx";
 import { transactionHighlightClass } from "../src/components/transactionHighlight.ts";
+import { detectPopupAlerts } from "../src/logic/popupAlerts.ts";
 import type { Transaction } from "../src/types.ts";
 
 function installDom() {
@@ -620,6 +622,87 @@ test("the new transactions button filters only merchants that never appeared bef
     await user.click(newBtn);
     assert.ok(view.getByText("עמל ומעבר"));
     assert.equal(view.queryByText("ניצת הדובדבן רמת גן"), null);
+  } finally {
+    cleanup();
+    restoreDom();
+  }
+});
+
+test("popup alerts surface new merchants once and watched merchants on every charge, with modal management", async () => {
+  const restoreDom = installDom();
+  const { cleanup, render } = await import("@testing-library/react");
+  const userEvent = (await import("@testing-library/user-event")).default;
+  const user = userEvent.setup({ document: globalThis.document });
+
+  const tx = (id: string, date: string, merchant: string, amount: number): Transaction => ({
+    id,
+    date,
+    merchant,
+    amount,
+    status: "BOOKED",
+    source: "bank",
+    type: "expense",
+    categoryMain: "SHOPPING",
+    categorySub: "OTHER",
+  });
+  const periods = [{ key: "sep", label: "ספטמבר", from: "2026-09-01", to: "2026-09-30", salaryBased: true }];
+  const transactions: Transaction[] = [
+    tx("aug-prime", "2026-08-10", "Amazon Prime", 49),
+    tx("aug-regular", "2026-08-12", "Regular Grocery", 100),
+    tx("sep-prime", "2026-09-10", "Amazon Prime", 49),
+    tx("sep-regular", "2026-09-12", "Regular Grocery", 120),
+    tx("sep-new", "2026-09-15", "New Boutique", 310),
+  ];
+
+  const detected = detectPopupAlerts(transactions, periods, {
+    watchedMerchants: ["אמזון פריים"],
+    dismissedIds: [],
+    today: "2026-09-20",
+  });
+  assert.deepEqual(
+    detected.map((a) => ({ id: a.id, kind: a.kind })),
+    [
+      { id: "sep-prime", kind: "watched" },
+      { id: "sep-new", kind: "new_merchant" },
+    ]
+  );
+
+  const afterApprove = detectPopupAlerts(transactions, periods, {
+    watchedMerchants: ["אמזון פריים"],
+    dismissedIds: ["sep-prime", "sep-new"],
+    today: "2026-09-20",
+  });
+  assert.equal(afterApprove.length, 0);
+
+  const approvedIds: string[] = [];
+  const addedWatched: string[] = [];
+  const removedWatched: string[] = [];
+
+  try {
+    const view = render(createElement(NotificationsModal, {
+      alerts: detected,
+      watchedMerchants: ["אמזון פריים"],
+      onApproveAlert: (id) => approvedIds.push(id),
+      onApproveAllAlerts: (ids) => approvedIds.push(...ids),
+      onKeepWatchingAlert: (alert) => addedWatched.push(alert.merchant),
+      onAddWatchedMerchant: (merchant) => addedWatched.push(merchant),
+      onRemoveWatchedMerchant: (merchant) => removedWatched.push(merchant),
+      onClose: () => undefined,
+    }));
+
+    assert.ok(view.getByText("Amazon Prime"));
+    assert.ok(view.getByText("New Boutique"));
+
+    await user.click(view.getByRole("button", { name: "המשך מעקב" }));
+    assert.deepEqual(addedWatched, ["New Boutique"]);
+
+    await user.click(view.getByRole("tab", { name: /במעקב קבוע/ }));
+    await user.type(view.getByLabelText("שם בית עסק למעקב קבוע"), "Netflix");
+    await user.click(view.getByRole("button", { name: "הוספה למעקב" }));
+    assert.deepEqual(addedWatched, ["New Boutique", "Netflix"]);
+
+    await user.click(view.getByRole("button", { name: "מחיקת אמזון פריים ממעקב" }));
+    assert.deepEqual(removedWatched, ["אמזון פריים"]);
   } finally {
     cleanup();
     restoreDom();

@@ -3516,6 +3516,270 @@ h1 {
   font-variant-numeric: tabular-nums;
 }
 
+.notifications-bell-button {
+  position: relative;
+}
+
+.notifications-bell-button.has-alerts {
+  border-color: var(--must);
+  color: var(--must);
+}
+
+.notifications-bell-icon {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.notifications-bell-badge {
+  position: absolute;
+  top: -5px;
+  inset-inline-end: -5px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--avoid);
+  color: #ffffff;
+  font-size: 0.68rem;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+  box-sizing: border-box;
+}
+
+.watch-merchant-action {
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  display: inline-grid;
+  place-items: center;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--surface-1);
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: border-color 120ms ease, background-color 120ms ease, color 120ms ease;
+}
+
+.watch-merchant-action.compact {
+  width: 21px;
+  height: 21px;
+}
+
+.watch-merchant-action:hover,
+.watch-merchant-action.active {
+  border-color: var(--must);
+  background: var(--today-wash);
+  color: var(--must);
+}
+
+.watch-merchant-action:focus-visible {
+  outline: 2px solid var(--must);
+  outline-offset: 2px;
+}
+
+.watch-merchant-icon {
+  width: 13px;
+  height: 13px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.watch-merchant-action.active .watch-merchant-icon {
+  fill: currentColor;
+}
+
+.notifications-modal {
+  width: min(560px, calc(100vw - 24px));
+}
+
+.notifications-header-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.notifications-title-icon {
+  width: 20px;
+  height: 20px;
+  color: var(--must);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.notifications-tabs {
+  margin-bottom: 14px;
+}
+
+.notifications-body {
+  display: grid;
+  gap: 12px;
+}
+
+.notifications-empty {
+  margin: 12px 0;
+  padding: 16px;
+  border: 1px dashed var(--gridline);
+  border-radius: 10px;
+  color: var(--text-muted);
+  text-align: center;
+  font-size: 0.86rem;
+}
+
+.notifications-list,
+.watched-merchants-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+  max-height: 360px;
+  overflow-y: auto;
+}
+
+.notification-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--gridline);
+  border-inline-start: 4px solid var(--must);
+  border-radius: 10px;
+  background: var(--page);
+}
+
+.notification-item.watched {
+  border-inline-start-color: var(--large-line);
+}
+
+.notification-item-main {
+  flex: 1 1 220px;
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.notification-item-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.74rem;
+  color: var(--text-muted);
+}
+
+.notification-badge {
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-weight: 600;
+}
+
+.notification-badge.new_merchant {
+  background: var(--today-wash);
+  color: var(--must);
+}
+
+.notification-badge.watched {
+  background: var(--large-wash);
+  color: var(--large-line);
+}
+
+.notification-item-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.notification-merchant {
+  color: var(--text-primary);
+  font-size: 0.9rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.notification-amount {
+  color: var(--text-primary);
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.notification-item-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.notification-action-btn {
+  padding: 4px 10px;
+  font-size: 0.78rem;
+}
+
+.notification-action-btn.danger:hover {
+  border-color: var(--avoid);
+  color: var(--avoid);
+  background: var(--avoid-wash);
+}
+
+.watched-merchant-add-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.watched-merchant-add-form input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--page);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.85rem;
+}
+
+.watched-merchant-add-form input:focus {
+  outline: 2px solid var(--must);
+  outline-offset: 1px;
+  border-color: var(--must);
+}
+
+.watched-merchant-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--gridline);
+  border-radius: 8px;
+  background: var(--page);
+  color: var(--text-primary);
+  font-size: 0.86rem;
+  font-weight: 550;
+}
+
+.notifications-footer {
+  margin-top: 4px;
+}
+
 .debit-detail-row td {
   background: var(--control-wash);
   padding: 12px 16px;

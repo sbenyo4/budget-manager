@@ -163,6 +163,12 @@ export function normalizePreferencesPatch(body: Partial<BudgetPreferences>): Par
   if (Array.isArray(body.todoTransactionIds)) {
     patch.todoTransactionIds = [...new Set(stringArray(body.todoTransactionIds).map((id) => id.trim()).filter(Boolean))];
   }
+  if (Array.isArray(body.watchedMerchants)) {
+    patch.watchedMerchants = [...new Set(stringArray(body.watchedMerchants).map((m) => m.trim()).filter(Boolean))];
+  }
+  if (Array.isArray(body.dismissedPopupAlertIds)) {
+    patch.dismissedPopupAlertIds = [...new Set(stringArray(body.dismissedPopupAlertIds).map((id) => id.trim()).filter(Boolean))];
+  }
   if (Number.isFinite(threshold) && threshold >= 0 && threshold <= 1_000_000_000) {
     patch.highAmountThreshold = threshold;
   }
